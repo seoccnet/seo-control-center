@@ -6,6 +6,7 @@ namespace SeoControlCenter\Modules\LabTests;
 
 use SeoControlCenter\Core\Database\Connection;
 use SeoControlCenter\Core\Support\Clock;
+use SeoControlCenter\Core\Support\PayloadCodec;
 use SeoControlCenter\Core\Support\Uuid;
 use SeoControlCenter\Domain\LabTests\LabDiagnostics;
 use SeoControlCenter\Domain\LabTests\LabProfile;
@@ -118,7 +119,7 @@ final readonly class PdoLabTestRepository implements LabTestRepository
     {
         $this->db->execute(
             "UPDATE lab_runs SET status = 'done', score = ?, lcp_ms = ?, cls = ?, tbt_ms = ?, fcp_ms = ?, si_ms = ?, lighthouse_version = ?, diagnostics = ?, error = NULL, finished_at = ? WHERE id = ? AND status IN ('queued', 'running')",
-            [$result->score, $result->lcpMs, $result->cls, $result->tbtMs, $result->fcpMs, $result->siMs, $result->version, $result->diagnostics !== null ? json_encode($result->diagnostics->present(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION) : null, $now, $runId],
+            [$result->score, $result->lcpMs, $result->cls, $result->tbtMs, $result->fcpMs, $result->siMs, $result->version, $result->diagnostics !== null ? PayloadCodec::encode(json_encode($result->diagnostics->present(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION)) : null, $now, $runId],
         );
     }
 
@@ -175,7 +176,7 @@ final readonly class PdoLabTestRepository implements LabTestRepository
     private static function runRow(array $row): LabRun
     {
         $result = $row['score'] !== null && $row['lcp_ms'] !== null && $row['cls'] !== null
-            ? new LabResult((float) $row['score'], (float) $row['lcp_ms'], (float) $row['cls'], $row['tbt_ms'] !== null ? (float) $row['tbt_ms'] : null, $row['fcp_ms'] !== null ? (float) $row['fcp_ms'] : null, $row['si_ms'] !== null ? (float) $row['si_ms'] : null, $row['lighthouse_version'] !== null ? (string) $row['lighthouse_version'] : null, $row['diagnostics'] !== null ? LabDiagnostics::fromArray(json_decode((string) $row['diagnostics'], true)) : null)
+            ? new LabResult((float) $row['score'], (float) $row['lcp_ms'], (float) $row['cls'], $row['tbt_ms'] !== null ? (float) $row['tbt_ms'] : null, $row['fcp_ms'] !== null ? (float) $row['fcp_ms'] : null, $row['si_ms'] !== null ? (float) $row['si_ms'] : null, $row['lighthouse_version'] !== null ? (string) $row['lighthouse_version'] : null, $row['diagnostics'] !== null ? LabDiagnostics::fromArray((array) json_decode((string) PayloadCodec::decode($row['diagnostics']), true)) : null)
             : null;
 
         return new LabRun((int) $row['id'], (string) $row['public_id'], (int) $row['profile_id'], (int) $row['project_id'], (int) $row['workspace_id'], (string) $row['status'], (string) $row['trigger_type'], $row['task_id'] !== null ? (string) $row['task_id'] : null, (int) $row['polls'], $result, $row['error'] !== null ? (string) $row['error'] : null, $row['cost'] !== null ? (float) $row['cost'] : null, (string) $row['created_at'], $row['finished_at'] !== null ? (string) $row['finished_at'] : null);

@@ -6,12 +6,15 @@ namespace SeoControlCenter\Modules\Research\Persistence;
 
 use SeoControlCenter\Core\Database\Connection;
 use SeoControlCenter\Core\Support\Clock;
+use SeoControlCenter\Core\Support\PayloadCodec;
 use SeoControlCenter\Modules\Research\ResearchRepository;
 use SeoControlCenter\Modules\Research\ResearchResult;
 
 final readonly class PdoResearchRepository implements ResearchRepository
 {
     private const string COLUMNS = 'project_id, kind, subject, status, params, items, error, requested_at, fetched_at';
+    /** Research kinds whose items carry a target URL the page catalogue reads (#44). */
+    private const array URL_ITEMS = ['bl_links', 'bl_lost_links'];
 
     public function __construct(
         private Connection $db,
@@ -47,9 +50,15 @@ final readonly class PdoResearchRepository implements ResearchRepository
 
     public function complete(int $projectId, string $kind, string $subject, array $items): void
     {
+        // The link-gap kinds carry a target URL per item, and the page catalogue
+        // reads those URLs in SQL; keeping them in their own small column lets the
+        // heavy items payload be compressed (#44).
+        $targetUrls = in_array($kind, self::URL_ITEMS, true)
+            ? json_encode(array_values(array_filter(array_column($items, 'target_url'), is_string(...))), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)
+            : null;
         $this->db->execute(
-            "UPDATE research_results SET status = 'done', items = ?, item_count = ?, error = NULL, fetched_at = ?, params = JSON_REMOVE(params, '$._batch') WHERE project_id = ? AND kind = ? AND subject = ?",
-            [json_encode($items, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION), count($items), $this->now(), $projectId, $kind, $subject],
+            "UPDATE research_results SET status = 'done', items = ?, target_urls = ?, item_count = ?, error = NULL, fetched_at = ?, params = JSON_REMOVE(params, '$._batch') WHERE project_id = ? AND kind = ? AND subject = ?",
+            [PayloadCodec::encode(json_encode($items, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION)), $targetUrls, count($items), $this->now(), $projectId, $kind, $subject],
         );
     }
 
@@ -77,7 +86,7 @@ final readonly class PdoResearchRepository implements ResearchRepository
             }
             $params = $result->params;
             unset($params['_batch'], $params['_render_rows'], $params['_render_robots']);
-            $this->db->execute('INSERT IGNORE INTO rendered_audit_history (request_id, project_id, params, items, fetched_at) VALUES (?, ?, ?, ?, ?)', [$id, $result->projectId, json_encode($params, JSON_THROW_ON_ERROR), json_encode($items, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), $this->now()]);
+            $this->db->execute('INSERT IGNORE INTO rendered_audit_history (request_id, project_id, params, items, fetched_at) VALUES (?, ?, ?, ?, ?)', [$id, $result->projectId, json_encode($params, JSON_THROW_ON_ERROR), PayloadCodec::encode(json_encode($items, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)), $this->now()]);
             $this->complete($result->projectId, $result->kind, $result->subject, $items);
             $this->db->execute('UPDATE research_results SET params = ? WHERE project_id = ? AND kind = ? AND subject = ?', [json_encode($params, JSON_THROW_ON_ERROR), $result->projectId, $result->kind, $result->subject]);
             $this->db->execute('DELETE FROM rendered_audit_history WHERE project_id = ? AND request_id NOT IN (SELECT request_id FROM (SELECT request_id FROM rendered_audit_history WHERE project_id = ? ORDER BY fetched_at DESC, request_id DESC LIMIT 5) retained)', [$result->projectId, $result->projectId]);
@@ -108,7 +117,7 @@ final readonly class PdoResearchRepository implements ResearchRepository
     private static function result(array $row): ResearchResult
     {
         $params = json_decode((string) $row['params'], true);
-        $items = is_string($row['items']) ? json_decode($row['items'], true) : [];
+        $items = is_string($row['items']) ? json_decode((string) PayloadCodec::decode($row['items']), true) : [];
 
         return new ResearchResult(
             (int) $row['project_id'],

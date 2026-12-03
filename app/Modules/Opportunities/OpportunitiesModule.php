@@ -110,6 +110,7 @@ final class OpportunitiesModule implements Module, ProvidesJobs
             $c->has(\SeoControlCenter\Modules\Local\LocationRepository::class) ? $c->make(\SeoControlCenter\Modules\Local\LocationRepository::class) : null,
             $c->has(\SeoControlCenter\Modules\Rankings\TargetPageService::class) ? $c->make(\SeoControlCenter\Modules\Rankings\TargetPageService::class) : null,
             $c->has(\SeoControlCenter\Domain\SerpHistory\SerpEventRepository::class) ? $c->make(\SeoControlCenter\Domain\SerpHistory\SerpEventRepository::class) : null,
+            $c->has(\SeoControlCenter\Modules\BotLogs\BotLogRepository::class) ? $c->make(\SeoControlCenter\Modules\BotLogs\BotLogRepository::class) : null,
         ));
         $container->singleton(OpportunityAnalyzer::class, static fn(Container $c): OpportunityAnalyzer => new OpportunityAnalyzer(
             $c->make(SignalCollector::class),

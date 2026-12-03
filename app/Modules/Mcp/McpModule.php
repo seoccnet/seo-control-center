@@ -144,7 +144,7 @@ final class McpModule implements Module
                     new \SeoControlCenter\Modules\Mcp\Tools\ForecastsTool($c->make(\SeoControlCenter\Modules\Forecasting\ForecastService::class)),
                     new \SeoControlCenter\Modules\Mcp\Tools\WebVitalsTool($c->make(\SeoControlCenter\Modules\WebVitals\WebVitalsRepository::class)),
                     new \SeoControlCenter\Modules\Mcp\Tools\PageChangesTool($c->make(\SeoControlCenter\Modules\PageMonitoring\PageWatchReader::class)),
-                    new \SeoControlCenter\Modules\Mcp\Tools\BrowserAuditTool($c->make(ResearchRepository::class)),
+                    new \SeoControlCenter\Modules\Mcp\Tools\BrowserAuditTool($c->make(ResearchRepository::class), $c->has(\SeoControlCenter\Modules\SiteAudit\SiteAuditRepository::class) ? $c->make(\SeoControlCenter\Modules\SiteAudit\SiteAuditRepository::class) : null),
                     new BacklinksTool($c->make(ResearchRepository::class), $c->make(BacklinkHistory::class)),
                     new \SeoControlCenter\Modules\Mcp\Tools\ClustersTool($c->make(\SeoControlCenter\Modules\Clusters\ClusterService::class)),
                     new \SeoControlCenter\Modules\Mcp\Tools\ClustersTool($c->make(\SeoControlCenter\Modules\Clusters\ClusterService::class), true),

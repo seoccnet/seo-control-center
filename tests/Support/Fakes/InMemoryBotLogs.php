@@ -130,10 +130,12 @@ final class InMemoryBotLogs implements BotLogRepository, BotLogScheduler, Crawle
     {
         $out = [];
         foreach ($this->hits[$importId] ?? [] as $h) {
-            $t = $out[$h['bot']] ?? ['hits' => 0, 'paths' => [], 'ok' => 0, 'redirects' => 0, 'client_errors' => 0, 'server_errors' => 0, 'with_query' => 0, 'verified' => 0];
+            $t = $out[$h['bot']] ?? ['hits' => 0, 'paths' => [], 'ok' => 0, 'redirects' => 0, 'client_errors' => 0, 'server_errors' => 0, 'with_query' => 0, 'verified' => 0, 'forbidden' => 0, 'throttled' => 0];
             $t['verified'] += $h['verified'];
             $t['hits'] += $h['hits'];
             $t['paths'][$h['path']] = true;
+            $t['forbidden'] += $h['status'] === 403 ? $h['hits'] : 0;
+            $t['throttled'] += $h['status'] === 429 ? $h['hits'] : 0;
             $band = match (true) {
                 $h['status'] >= 500 => 'server_errors',
                 $h['status'] >= 400 => 'client_errors',

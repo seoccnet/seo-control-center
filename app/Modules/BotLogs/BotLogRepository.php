@@ -51,7 +51,7 @@ interface BotLogRepository
      */
     public function due(string $staleBefore, int $keep): array;
 
-    /** @return array<string, array{hits: int, paths: int, ok: int, redirects: int, client_errors: int, server_errors: int, with_query: int, verified: ?int}> bot => totals; verified is null when the crawler could not be verified */
+    /** @return array<string, array{hits: int, paths: int, ok: int, redirects: int, client_errors: int, server_errors: int, with_query: int, forbidden: int, throttled: int, verified: ?int}> bot => totals; forbidden and throttled count the 403 and 429 answers, verified is null when the crawler could not be verified */
     public function botTotals(int $importId): array;
 
     /**

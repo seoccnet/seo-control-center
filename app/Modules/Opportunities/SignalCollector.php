@@ -74,6 +74,7 @@ final readonly class SignalCollector
         private ?\SeoControlCenter\Modules\Local\LocationRepository $localLocations = null,
         private ?\SeoControlCenter\Modules\Rankings\TargetPageService $targetPageService = null,
         private ?\SeoControlCenter\Domain\SerpHistory\SerpEventRepository $serpEvents = null,
+        private ?\SeoControlCenter\Modules\BotLogs\BotLogRepository $botLogs = null,
     ) {}
 
     public function collect(int $projectId, int $workspaceId): ProjectSignals
@@ -424,11 +425,54 @@ final readonly class SignalCollector
             self::emerging($this->searchConsole, $projectId, $keywords),
             $this->targetPages($projectId, $workspaceId),
             $this->serpChanges($projectId, $settings->device),
+            $this->botLogTotals($projectId),
         );
     }
 
     /**
      * Results-page changes of the last two weeks that are worth acting on (#29):
+     * a page-type shift, or a tracked competitor entering the top 10 above us.
+     * Older events are history, not a to-do, so they stay on the SERP changes page.
+     *
+     * @return list<\SeoControlCenter\Domain\SerpHistory\SerpEvent>
+     */
+    /**
+     * What the newest finished bot-log import says about the crawlers that matter
+     * for AI answers (#33). robots.txt only says what a crawler may fetch; the log
+     * says what the server actually answered, which is where a WAF blocks a bot
+     * that the file allows.
+     *
+     * @return list<array{bot: string, label: string, forbidden: int, throttled: int, seen: string}>
+     */
+    private function botLogTotals(int $projectId): array
+    {
+        if ($this->botLogs === null) {
+            return [];
+        }
+        $import = null;
+        foreach ($this->botLogs->list($projectId, 5) as $candidate) {
+            if ($candidate->status === \SeoControlCenter\Modules\BotLogs\BotLogImport::DONE) {
+                $import = $candidate;
+                break;
+            }
+        }
+        if ($import === null) {
+            return [];
+        }
+        $labels = \SeoControlCenter\Domain\BotLogs\LogLineParser::BOTS;
+        $rows = [];
+        foreach ($this->botLogs->botTotals($import->id) as $bot => $totals) {
+            if ($totals['forbidden'] === 0 && $totals['throttled'] === 0) {
+                continue;
+            }
+            $rows[] = ['bot' => (string) $bot, 'label' => $labels[(string) $bot][0] ?? (string) $bot, 'forbidden' => $totals['forbidden'], 'throttled' => $totals['throttled'], 'seen' => (string) ($import->lastSeen ?? '')];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Results-page change events of the last two weeks that are worth acting on (#29):
      * a page-type shift, or a tracked competitor entering the top 10 above us.
      * Older events are history, not a to-do, so they stay on the SERP changes page.
      *

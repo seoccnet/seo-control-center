@@ -140,12 +140,14 @@ final readonly class PdoBotLogRepository implements BotLogRepository
             "SELECT bot, SUM(hits) AS hits, COUNT(DISTINCT path_hash) AS paths,
                     SUM(IF(status BETWEEN 200 AND 299, hits, 0)) AS ok, SUM(IF(status BETWEEN 300 AND 399, hits, 0)) AS redirects,
                     SUM(IF(status BETWEEN 400 AND 499, hits, 0)) AS client_errors, SUM(IF(status >= 500, hits, 0)) AS server_errors,
+                    SUM(IF(status = 403, hits, 0)) AS forbidden, SUM(IF(status = 429, hits, 0)) AS throttled,
                     SUM(IF(LOCATE('?', path) > 0, hits, 0)) AS with_query, SUM(verified_hits) AS verified
              FROM bot_log_hits WHERE import_id = ? GROUP BY bot ORDER BY hits DESC",
             [$importId],
         ) as $row) {
             $bot = (string) $row['bot'];
             $out[$bot] = ['hits' => (int) $row['hits'], 'paths' => (int) $row['paths'], 'ok' => (int) $row['ok'], 'redirects' => (int) $row['redirects'], 'client_errors' => (int) $row['client_errors'], 'server_errors' => (int) $row['server_errors'], 'with_query' => (int) $row['with_query'],
+                'forbidden' => (int) $row['forbidden'], 'throttled' => (int) $row['throttled'],
                 'verified' => in_array($bot, $verifiable, true) ? (int) $row['verified'] : null];
         }
 

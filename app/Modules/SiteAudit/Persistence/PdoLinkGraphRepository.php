@@ -10,6 +10,8 @@ use SeoControlCenter\Domain\InternalLinks\LinkGraphRepository;
 final readonly class PdoLinkGraphRepository implements LinkGraphRepository
 {
     private const int CHUNK = 200;
+    /** Audits whose heavy per-page detail columns are kept (#43). */
+    private const int KEEP_DETAIL_AUDITS = 2;
     private const string INDEXABLE = "p.state = 'done' AND p.status_code = 200 AND p.noindex = 0 AND p.content_type LIKE '%html%'";
 
     public function __construct(private Connection $db) {}
@@ -21,6 +23,24 @@ final readonly class PdoLinkGraphRepository implements LinkGraphRepository
                 while ($this->db->execute('DELETE FROM ' . $table . ' WHERE audit_id = ? LIMIT 5000', [(int) $row['id']]) > 0) {
                 }
             }
+        }
+        // #43: the heavy per-page detail (hreflang lists, schema problems, business
+        // and image signals) is kept for the newest two audits only. An older audit
+        // keeps its verdicts, counts and issues; the detail columns read as "not
+        // stored", which every reader already treats as unknown rather than missing.
+        $keepDetail = array_map('intval', array_column($this->db->fetchAll(
+            "SELECT id FROM site_audits WHERE project_id = ? AND status NOT IN ('queued', 'running') ORDER BY id DESC LIMIT " . self::KEEP_DETAIL_AUDITS,
+            [$projectId],
+        ), 'id'));
+        foreach ($this->db->fetchAll("SELECT id FROM site_audits WHERE project_id = ? AND status NOT IN ('queued', 'running')", [$projectId]) as $row) {
+            if (in_array((int) $row['id'], $keepDetail, true)) {
+                continue;
+            }
+            $this->db->execute(
+                'UPDATE site_audit_pages SET hreflang_links = NULL, schema_problems = NULL, business_signals = NULL, image_signals = NULL
+                  WHERE audit_id = ? AND (hreflang_links IS NOT NULL OR schema_problems IS NOT NULL OR business_signals IS NOT NULL OR image_signals IS NOT NULL)',
+                [(int) $row['id']],
+            );
         }
     }
 

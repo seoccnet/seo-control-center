@@ -102,6 +102,38 @@ final class LinkGraphPersistenceTest extends FullStackTestCase
         self::assertFalse($graph->hasLinkText($first->id));
     }
 
+    /** #43: the heavy per-page detail is kept for the two newest audits only. */
+    public function testHeavyAuditDetailIsKeptForTheTwoNewestAudits(): void
+    {
+        $owner = $this->createUser('detail@acme.test', 'Acme');
+        self::assertNotNull($owner['workspace']);
+        $workspace = $owner['workspace']->id;
+        $id = '0192f0a0-0000-7000-8000-000000000302';
+        $this->db->execute("INSERT INTO projects (public_id, workspace_id, name, primary_domain, timezone, created_at, updated_at) VALUES (?, ?, 'Shop', 'shop.test', 'UTC', UTC_TIMESTAMP(), UTC_TIMESTAMP())", [$id, $workspace]);
+        $project = $this->app->make(ProjectRepository::class)->findInWorkspace($workspace, $id);
+        self::assertNotNull($project);
+        $audits = $this->app->make(SiteAuditRepository::class);
+        $graph = $this->app->make(LinkGraphRepository::class);
+
+        $first = $this->crawl($audits, $project->id, $workspace);
+        $second = $this->crawl($audits, $project->id, $workspace);
+        $third = $this->crawl($audits, $project->id, $workspace);
+        foreach ([$first, $second, $third] as $audit) {
+            $this->db->execute(
+                "UPDATE site_audit_pages SET hreflang_links = '[]', schema_problems = '[]', business_signals = '{\"phone\":true}', image_signals = '{\"images\":2}' WHERE audit_id = ?",
+                [$audit->id],
+            );
+        }
+        $detail = fn(int $auditId): array => $this->db->fetchAll('SELECT hreflang_links, schema_problems, business_signals, image_signals FROM site_audit_pages WHERE audit_id = ? LIMIT 1', [$auditId])[0];
+
+        $graph->pruneText($project->id, $third->id);
+
+        self::assertSame(['hreflang_links' => null, 'schema_problems' => null, 'business_signals' => null, 'image_signals' => null], $detail($first->id), 'The oldest audit keeps its verdicts, counts and issues, not the raw detail.');
+        self::assertNotNull($detail($second->id)['hreflang_links'], 'The second newest audit keeps its detail.');
+        self::assertNotNull($detail($third->id)['image_signals'], 'The newest audit keeps its detail.');
+        self::assertGreaterThan(0, (int) $this->db->fetchValue('SELECT COUNT(*) FROM site_audit_pages WHERE audit_id = ?', [$first->id]), 'Only the detail columns are cleared, never the pages.');
+    }
+
     private function crawl(SiteAuditRepository $audits, int $projectId, int $workspaceId): SiteAudit
     {
         $audit = $audits->create($projectId, $workspaceId, 'https://shop.test/', 100, 'manual', null);

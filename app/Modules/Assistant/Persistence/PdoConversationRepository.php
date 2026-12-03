@@ -7,6 +7,7 @@ namespace SeoControlCenter\Modules\Assistant\Persistence;
 use SeoControlCenter\Core\Database\Connection;
 use SeoControlCenter\Core\Database\LeaseLock;
 use SeoControlCenter\Core\Support\Clock;
+use SeoControlCenter\Core\Support\PayloadCodec;
 use SeoControlCenter\Core\Support\Uuid;
 use SeoControlCenter\Modules\Assistant\Conversation;
 use SeoControlCenter\Modules\Assistant\ConversationRepository;
@@ -64,7 +65,8 @@ final readonly class PdoConversationRepository implements ConversationRepository
         );
         $messages = [];
         foreach ($rows as $row) {
-            $content = json_decode((string) $row['content'], true);
+            // Transcripts hold whole tool-call results and compress well (#44).
+            $content = json_decode((string) PayloadCodec::decode($row['content']), true);
             if (is_array($content) && array_is_list($content)) {
                 /** @var list<array<string, mixed>> $content */
                 $messages[] = ['role' => (string) $row['role'], 'content' => $content];
@@ -79,7 +81,7 @@ final readonly class PdoConversationRepository implements ConversationRepository
         $now = $this->now();
         $this->db->execute(
             'INSERT INTO assistant_messages (conversation_id, role, content, input_tokens, output_tokens, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-            [$conversationId, $role, json_encode($content, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $inputTokens, $outputTokens, $now],
+            [$conversationId, $role, PayloadCodec::encode(json_encode($content, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)), $inputTokens, $outputTokens, $now],
         );
         $this->db->execute('UPDATE assistant_conversations SET updated_at = ? WHERE id = ?', [$now, $conversationId]);
     }

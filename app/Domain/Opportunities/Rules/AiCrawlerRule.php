@@ -19,6 +19,8 @@ use SeoControlCenter\Domain\Opportunities\ProjectSignals;
 final class AiCrawlerRule implements OpportunityRule
 {
     public const string SUBJECT = 'crawler:ai_search';
+    /** A crawler robots.txt allows but the server refuses (#33). */
+    public const string SERVER_SUBJECT = 'crawler:ai_server_blocked';
 
     public function requires(?Opportunity $opportunity = null): array
     {
@@ -26,6 +28,85 @@ final class AiCrawlerRule implements OpportunityRule
     }
 
     public function evaluate(ProjectSignals $signals): array
+    {
+        return [...$this->blockedByRobots($signals), ...$this->refusedByServer($signals)];
+    }
+
+    /**
+     * robots.txt can allow a crawler while the web server, a CDN or a WAF refuses
+     * it with 403 or 429. Google's own crawler apart, that is invisible everywhere
+     * except the server log, so the bot-log import is what makes it visible (#33).
+     *
+     * @return list<Opportunity>
+     */
+    private function refusedByServer(ProjectSignals $signals): array
+    {
+        $check = $signals->aiCrawlers;
+        if ($check === null || $signals->botLogs === []) {
+            return [];
+        }
+        // Only a crawler that robots.txt lets in is a server-side problem: a blocked
+        // one is already reported by the rule below.
+        $allowed = [];
+        foreach ($check->agents as $agent) {
+            if ($agent['state'] !== AiCrawlers::BLOCKED) {
+                $allowed[$agent['token']] = true;
+            }
+        }
+        $found = [];
+        foreach ($signals->botLogs as $row) {
+            $tokens = self::tokensFor($row['bot']);
+            $free = array_values(array_filter($tokens, static fn(string $token): bool => isset($allowed[$token])));
+            if ($free === []) {
+                continue;
+            }
+            $found[] = new Opportunity(
+                OpportunityType::AiVisibility,
+                self::SERVER_SUBJECT,
+                sprintf('Your server refused %s', $row['label']),
+                sprintf(
+                    'robots.txt allows %s to fetch your pages, but the server answered %d request%s with 403 and %d with 429 in the imported log of %s. A crawler that is refused cannot read the page and cannot cite it, whatever robots.txt says. Check the WAF, bot-protection and rate-limit rules for that user agent and allow it, or narrow the rate limit.',
+                    self::names($free),
+                    $row['forbidden'],
+                    $row['forbidden'] === 1 ? '' : 's',
+                    $row['throttled'],
+                    substr($row['seen'], 0, 10) !== '' ? 'the log ending ' . substr($row['seen'], 0, 10) : 'the last import',
+                ),
+                [
+                    ['label' => 'Crawler', 'value' => $row['label'] . ' (' . $row['bot'] . ')'],
+                    ['label' => '403 Forbidden', 'value' => Format::int($row['forbidden']) . ' requests'],
+                    ['label' => '429 Too many requests', 'value' => Format::int($row['throttled']) . ' requests'],
+                    ['label' => 'robots.txt', 'value' => 'Allows it (' . $check->robotsUrl . ')'],
+                    ['label' => 'Log', 'value' => substr($row['seen'], 0, 10) !== '' ? 'newest import, last line ' . $row['seen'] : 'newest import'],
+                ],
+                $row['forbidden'] + $row['throttled'] >= 10 ? 55 : 35,
+                0,
+                Opportunity::EFFORT_LOW,
+            );
+        }
+
+        return $found;
+    }
+
+    /**
+     * The AI crawler tokens a bot-log key stands for.
+     *
+     * @return list<string>
+     */
+    private static function tokensFor(string $bot): array
+    {
+        return match ($bot) {
+            'openai' => ['OAI-SearchBot', 'ChatGPT-User'],
+            'claude' => ['Claude-SearchBot', 'Claude-User'],
+            'perplexity' => ['PerplexityBot', 'Perplexity-User'],
+            'googlebot' => ['Googlebot'],
+            'bingbot' => ['Bingbot'],
+            default => [],
+        };
+    }
+
+    /** @return list<Opportunity> */
+    private function blockedByRobots(ProjectSignals $signals): array
     {
         $check = $signals->aiCrawlers;
         $blocked = $check?->blockedSearch() ?? [];

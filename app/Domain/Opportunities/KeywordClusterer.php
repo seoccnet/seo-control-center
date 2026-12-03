@@ -58,6 +58,16 @@ final class KeywordClusterer
             }
         }
         $parent = array_keys($names);
+        // The head of each group is the keyword with the most demand, and a merge is
+        // only allowed when every member of both groups fits the new head. Checking
+        // just the joining pair lets A–B–C chain: B fits A and B fits C while A and C
+        // share one word, which is how topic drift crept in (#32).
+        $head = array_keys($names);
+        /** @var array<int, list<int>> $members keyword indexes per group root */
+        $members = [];
+        foreach (array_keys($names) as $i) {
+            $members[$i] = [$i];
+        }
         /** @var array<int, array<string, true>> $families intent families per group root */
         $families = [];
         foreach ($names as $i => $keyword) {
@@ -71,13 +81,24 @@ final class KeywordClusterer
             }
             return $i;
         };
+        $demand = static fn(int $i): float => $keywords[(string) $names[$i]] ?? 0.0;
+        // Complete linkage: every member must fit the merged group's head.
+        $fitsHead = function (int $headIndex, array $absorbed) use (&$names, &$core, $serps): bool {
+            foreach ($absorbed as $member) {
+                if ($member !== $headIndex && !$this->joins((string) $names[$headIndex], (string) $names[$member], $core[$headIndex], $core[$member], $serps)) {
+                    return false;
+                }
+            }
+
+            return true;
+        };
         $checked = [];
-        foreach ($postings as $members) {
-            if (count($members) < 2 || count($members) > self::MAX_POSTINGS) {
+        foreach ($postings as $membersInWord) {
+            if (count($membersInWord) < 2 || count($membersInWord) > self::MAX_POSTINGS) {
                 continue;
             }
-            foreach ($members as $x => $a) {
-                foreach (array_slice($members, $x + 1) as $b) {
+            foreach ($membersInWord as $x => $a) {
+                foreach (array_slice($membersInWord, $x + 1) as $b) {
                     $pair = $a . ':' . $b;
                     if (isset($checked[$pair])) {
                         continue;
@@ -92,8 +113,15 @@ final class KeywordClusterer
                     if (count($merged) > 1 || !$this->joins((string) $names[$a], (string) $names[$b], $core[$a], $core[$b], $serps)) {
                         continue;
                     }
+                    $mergedHead = $demand($head[$rootA]) > $demand($head[$rootB]) ? $head[$rootA] : $head[$rootB];
+                    if (!$fitsHead($mergedHead, [...$members[$rootA], ...$members[$rootB]])) {
+                        continue;
+                    }
                     $parent[$rootA] = $rootB;
                     $families[$rootB] = $merged;
+                    $members[$rootB] = [...$members[$rootA], ...$members[$rootB]];
+                    unset($members[$rootA]);
+                    $head[$rootB] = $mergedHead;
                 }
             }
         }
@@ -110,9 +138,21 @@ final class KeywordClusterer
                 }
                 $merged = $families[$rootA] + $families[$rootB];
                 $shared = count(array_intersect(array_unique($serps[(string) $names[$a]]), array_unique($serps[(string) $names[$b]])));
-                if (count($merged) <= 1 && $shared >= self::SERP_JOIN) {
+                $mergedHead = $demand($head[$rootA]) > $demand($head[$rootB]) ? $head[$rootA] : $head[$rootB];
+                $headUrls = array_unique($serps[(string) $names[$mergedHead]] ?? []);
+                $fits = true;
+                foreach ([...$members[$rootA], ...$members[$rootB]] as $member) {
+                    if ($member !== $mergedHead && count(array_intersect($headUrls, array_unique($serps[(string) $names[$member]] ?? []))) < self::SERP_JOIN) {
+                        $fits = false;
+                        break;
+                    }
+                }
+                if (count($merged) <= 1 && $shared >= self::SERP_JOIN && $fits) {
                     $parent[$rootA] = $rootB;
                     $families[$rootB] = $merged;
+                    $members[$rootB] = [...$members[$rootA], ...$members[$rootB]];
+                    unset($members[$rootA]);
+                    $head[$rootB] = $mergedHead;
                 }
             }
         }

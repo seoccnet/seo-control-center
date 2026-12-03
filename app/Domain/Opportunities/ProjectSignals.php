@@ -179,6 +179,14 @@ final readonly class ProjectSignals
          * @var list<\SeoControlCenter\Domain\SerpHistory\SerpEvent>
          */
         public array $serpEvents = [],
+        /**
+         * Answers a crawler got from the server, per AI-relevant bot, from the
+         * newest finished bot-log import (#33): robots.txt can allow a crawler
+         * while the web server or a WAF refuses it.
+         *
+         * @var list<array{bot: string, label: string, forbidden: int, throttled: int, seen: string}>
+         */
+        public array $botLogs = [],
     ) {}
 
     /** @return list<string> the project's brand words, normalized */
