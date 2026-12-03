@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.3.1] — 2026-12-03 — Eliminate empty grid space in Overview sections
+
+- **Row-paired Overview grids (`Why it changed` & `Growth & risks`).** Replaced rigid two-stack wrappers in `projects/show.php` with direct 2-column stretched card grids where any odd trailing card automatically spans full width (`grid-column: 1 / -1`), eliminating vertical empty voids regardless of which cards have data.
+
 ## [2.3.0] — 2026-12-03 — App-wide Primer visual stats, stacked coverage bars & inline metric bars
 
 - **Consistent Primer visual stats across every module.** Extended the stacked distribution bars, mini-stat strips, inline proportion bars, position pills (`is-top3` green, `is-top10` blue, `is-page2` amber, `is-low` muted), and color-coded delta pills across **Dashboard** (`portfolio-card.php`), **Performance** (Top queries & pages click/impression bars + position pills), **Rankings** (stacked coverage bar + 3-tile legend + keyword position pills & volume bars), **Competitors** (3-tile summary strip + visibility bars + average position pills), **Site Audit** (stacked error/warning/notice bar + per-issue page-count bars + delta pills), **Opportunities** (stacked workflow status bar), **Analytics** (session/revenue bars + session delta pills), **Pages** (click/impression bars + cannibalization position pills & share bars), **AI Visibility** (stacked AI Overview coverage bar + organic position pills), **Backlinks** (domain-rank & referring-domain bars), and **Keywords** (volume bars + competition pills), all WCAG AA verified in dark and light modes.

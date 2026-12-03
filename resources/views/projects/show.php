@@ -49,32 +49,20 @@ $actions = $link !== null && $canImport ? '<form method="post" action="' . $view
 <section class="overview-section" aria-labelledby="overview-why-title">
 <div class="overview-section-head"><h2 class="overview-section-title" id="overview-why-title">Why it changed</h2><p class="overview-section-intro">Queries and pages that gained or lost clicks against the previous period, next to what you changed and where tracked keywords rank.</p></div>
 <div class="overview-decision-grid overview-section-grid is-why">
-<div class="overview-evidence-stack">
 <?= $view->partial('partials/overview-movers', compact('evidence', 'base', 'rangeKey')) ?>
 <?php if (!$missing['landings']): ?><?= $view->partial('partials/overview-landings', compact('evidence', 'base')) ?><?php endif; ?>
-</div>
-<div class="overview-evidence-stack">
 <?php if (!$missing['rankings']): ?><?= $view->partial('partials/overview-rankings', compact('evidence', 'base')) ?><?php endif; ?>
 <?= $view->partial('partials/overview-changes', compact('evidence', 'base')) ?>
-</div>
 </div>
 </section>
 <?php if ($hasGrowth): ?>
 <section class="overview-section" aria-labelledby="overview-growth-title">
 <div class="overview-section-head"><h2 class="overview-section-title" id="overview-growth-title">Growth &amp; risks</h2><p class="overview-section-intro">Technical problems that can cost traffic, demand you do not rank for yet, and how you compare with competitors.</p></div>
 <div class="overview-decision-grid overview-section-grid is-growth">
-<?php if (!$missing['risks'] || !$missing['visibility']): ?>
-<div class="overview-evidence-stack">
 <?php if (!$missing['risks']): ?><?= $view->partial('partials/overview-risks', compact('evidence', 'project', 'base')) ?><?php endif; ?>
-<?php if (!$missing['visibility']): ?><?= $view->partial('partials/overview-visibility', compact('evidence', 'rankings', 'competitors', 'competitorCount', 'project', 'base')) ?><?php endif; ?>
-</div>
-<?php endif; ?>
-<?php if (!$missing['demand'] || $evidence['local'] !== null): ?>
-<div class="overview-evidence-stack">
 <?php if (!$missing['demand']): ?><?= $view->partial('partials/overview-demand', compact('evidence', 'base')) ?><?php endif; ?>
+<?php if (!$missing['visibility']): ?><?= $view->partial('partials/overview-visibility', compact('evidence', 'rankings', 'competitors', 'competitorCount', 'project', 'base')) ?><?php endif; ?>
 <?php if ($evidence['local'] !== null): ?><?= $view->partial('partials/overview-local', compact('evidence', 'base')) ?><?php endif; ?>
-</div>
-<?php endif; ?>
 </div>
 </section>
 <?php endif; ?>
