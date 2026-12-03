@@ -241,7 +241,8 @@ final class SiteCrawler
             } else {
                 $external++;
                 if ($external <= 5) {
-                    $resources[] = ['url' => $link, 'kind' => 'external'];
+                    $info = $page->externalLinkInfo[$link] ?? null;
+                    $resources[] = ['url' => $link, 'kind' => 'external', 'place' => $info['place'] ?? null, 'nofollow' => $info['nofollow'] ?? false];
                 }
             }
         }

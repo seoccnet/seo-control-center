@@ -71,6 +71,8 @@ enum IssueType: string
     case InternalNofollow = 'internal_nofollow';
     case CanonicalBroken = 'canonical_broken';
     case CanonicalChain = 'canonical_chain';
+    case WeakAnchor = 'weak_anchor';
+    case ExternalEquityLeak = 'external_equity_leak';
 
     public function severity(): string
     {
@@ -123,6 +125,8 @@ enum IssueType: string
             self::InternalNofollow => 'Internal link marked nofollow',
             self::CanonicalBroken => 'Canonical points at a page that cannot be indexed',
             self::CanonicalChain => 'Canonical chain or loop',
+            self::WeakAnchor => 'Internal links with a vague anchor',
+            self::ExternalEquityLeak => 'Followed external links in the template',
             self::BrokenPage => 'Broken page (4xx)',
             self::FetchRefused => 'Access denied or rate limited',
             self::ServerError => 'Server error (5xx)',
@@ -186,6 +190,8 @@ enum IssueType: string
             self::InternalNofollow => 'An internal link carries rel="nofollow", which asks search engines to pass no strength through it. That is usually meant for paid or user-generated links on other sites, not for a link between your own pages: it costs the target page internal strength for no gain. Remove the attribute unless the link really should not count, such as a sponsored placement on your own site.',
             self::CanonicalBroken => 'The canonical tag names a page that cannot be indexed: it is noindex, redirects somewhere else, or answers with an error. Search engines cannot consolidate the page into a target they will not index, so the signal is wasted. Point the canonical at the final, indexable version of the page.',
             self::CanonicalChain => 'The canonical tag names a page that points somewhere else again, or back at this one. A chain makes search engines follow more than one hop, and a loop tells them nothing at all. Point every page in the chain straight at the one final address.',
+            self::WeakAnchor => 'Several links in the text use an anchor like “click here”, “read more” or the page address itself. The anchor is how search engines learn what the linked page is about and how visitors decide whether to click, so it should name the target: “tomato seed varieties”, not “read more”. Rewrite the link text; do not add links just to use the words.',
+            self::ExternalEquityLeak => 'A menu, header, footer or sidebar link to another site is followed, so every page passes a share of its internal link strength out of the site. If the link is there for convenience rather than as a citation, add rel="nofollow" to it, or move it into the page text where it reads as a deliberate reference. Links in the text are not counted here.',
             self::BrokenPage => 'Links on your site lead to a page that does not exist. Fix or remove the links, or redirect the address to the right page.',
             self::FetchRefused => 'The server refused the crawler with HTTP 401, 403 or 429. Check access rules or rate limits; this is not proof that the page is missing.',
             self::ServerError => 'The server failed to deliver the page. Search engines drop pages that keep failing; check the server or application logs.',

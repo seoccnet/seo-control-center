@@ -30,6 +30,8 @@ final class InMemorySiteAudit implements SiteAuditRepository, SiteAuditScheduler
 
     /** @var array<int, array<string, array{0: int, 1: int}>> audit id => "from:to" => [from, to] */
     public array $links = [];
+    /** @var array<int, list<array{pageId: int, url: string, place: ?string, nofollow: bool}>> external links per audit (#31) */
+    public array $externalRefs = [];
 
     /** @var array<int, list<array{pageId: int, type: IssueType, detail: ?string}>> */
     public array $issues = [];
@@ -345,6 +347,24 @@ final class InMemorySiteAudit implements SiteAuditRepository, SiteAuditScheduler
         }
 
         return $links;
+    }
+
+    public function textAnchors(int $auditId): array
+    {
+        $links = [];
+        foreach ($this->links[$auditId] ?? [] as $link) {
+            if (($link[2] ?? null) !== \SeoControlCenter\Domain\InternalLinks\LinkClass::EDITORIAL) {
+                continue;
+            }
+            $links[$link[0]][] = ['anchor' => is_string($link[3] ?? null) ? $link[3] : null, 'url' => (string) $link[1]];
+        }
+
+        return $links;
+    }
+
+    public function externalRefs(int $auditId): array
+    {
+        return $this->externalRefs[$auditId] ?? [];
     }
 
     public function linkSources(int $auditId, int $pageId, int $limit): array

@@ -10,6 +10,8 @@ namespace SeoControlCenter\Modules\SiteAudit\Crawler;
 final readonly class HtmlPage
 {
     public const int MAX_LINKS = 500;
+    /** External links whose region is kept, the same five per page the crawler stores. */
+    public const int MAX_EXTERNAL = 5;
     /** Body paragraphs kept per page for link suggestions (ADR-040, F1). */
     public const int MAX_PARAGRAPHS = 25;
     public const int PARAGRAPH_LENGTH = 400;
@@ -63,6 +65,8 @@ final readonly class HtmlPage
         public ?array $schemaProblems = null,
         /** @var array{images: int, missing_dimensions: int, lazy_first: bool}|null images in the HTML (1.5.0) */
         public ?array $images = null,
+        /** @var array<string, array{place: string, nofollow: bool}> where each external link sits and whether it is followed (#31) */
+        public array $externalLinkInfo = [],
     ) {}
 
     /**
@@ -112,6 +116,8 @@ final readonly class HtmlPage
         $links = [];
         $contexts = [];
         $sources = [];
+        /** @var array<string, array{place: string, nofollow: bool}> $external */
+        $external = [];
         $ownHost = (string) preg_replace('/^www\./', '', strtolower((string) parse_url($url, PHP_URL_HOST)));
         foreach ($document->querySelectorAll('a[href]') as $anchor) {
             $target = UrlNormalizer::resolve((string) $anchor->getAttribute('href'), $base);
@@ -125,6 +131,11 @@ final readonly class HtmlPage
                 $linkNofollow = in_array('nofollow', self::directives((string) $anchor->getAttribute('rel'), ' '), true);
                 // A link to another site from the text itself is a cited source; menus, cards and footers are not.
                 $host = (string) preg_replace('/^www\./', '', strtolower((string) parse_url($target, PHP_URL_HOST)));
+                if ($host !== '' && $host !== $ownHost) {
+                    // Where an external link sits and whether it is followed (#31): a
+                    // followed footer link passes equity out of the site on every page.
+                    $external[$target] ??= ['place' => $place, 'nofollow' => $linkNofollow];
+                }
                 if ($place === 'body' && $kind['class'] === 'editorial' && $host !== '' && $host !== $ownHost) {
                     $sources[$host] = true;
                 }
@@ -220,6 +231,7 @@ final readonly class HtmlPage
             $htmlLang,
             $schemaProblems,
             $images,
+            array_slice($external, 0, self::MAX_EXTERNAL, true),
         );
     }
 

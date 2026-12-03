@@ -151,6 +151,24 @@ interface SiteAuditRepository
     public function nofollowLinks(int $auditId): array;
 
     /**
+     * The anchors of the audit's links in the running text, grouped by the page
+     * that carries them (#31). Menus, cards and footers are left out: their text
+     * is part of the template, not a description of the target.
+     *
+     * @return array<int, list<array{anchor: ?string, url: string}>> source page ID => its text links, in target URL order
+     */
+    public function textAnchors(int $auditId): array;
+
+    /**
+     * The audit's external links with where they sit and whether they are
+     * followed (#31), so equity leaving the site through the template can be
+     * told from an editorial citation.
+     *
+     * @return list<array{pageId: int, url: string, place: ?string, nofollow: bool}>
+     */
+    public function externalRefs(int $auditId): array;
+
+    /**
      * @return list<AuditPage> fetched pages in URL order
      */
     public function pages(int $auditId, int $offset, int $limit): array;
