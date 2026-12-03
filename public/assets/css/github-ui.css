@@ -771,3 +771,40 @@ main.content .brief-list > .brief-list-item:hover { background: color-mix(in srg
 .overview-country-bar .track { fill: var(--surface-2); }
 .overview-country-list .is-other { padding-top: .35rem; border-top: 1px dashed var(--border); }
 .overview-audience .overview-about { margin-top: 1rem; }
+
+/* ---- Shell ergonomics, ultrawide container & topbar Ask AI (#46) --------------------- */
+/* Keep wide desktop monitors (2560px–3440px) scannable instead of stretching cards and
+   toolbars past 3,000px, and keep the left navigation anchored on tall pages. */
+@media (min-width: 60rem) {
+    .sidebar { position: sticky; top: 0; height: 100dvh; overflow-y: auto; }
+    .content { max-width: 90rem; margin-inline: auto; }
+}
+/* Move Ask AI into the topbar as a 32px Primer button opening a right-edge drawer so it
+   never floats over table rows or right-aligned card actions. */
+.topbar-user .assistant { position: static; right: auto; bottom: auto; display: inline-flex; align-items: center; }
+.topbar-user .assistant-launcher {
+    height: var(--control-h); min-height: var(--control-h); padding: 0 .75rem;
+    border-radius: var(--radius); border: 1px solid var(--accent);
+    background: var(--accent-soft); color: var(--link);
+    font-size: .8125rem; font-weight: 600; box-shadow: none;
+}
+.topbar-user .assistant-launcher:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); filter: none; }
+.topbar-user .assistant-launcher:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.topbar-user .assistant.is-open .assistant-launcher { display: inline-flex; background: var(--accent); color: #ffffff; border-color: var(--accent); }
+.topbar-user .assistant-panel {
+    position: fixed; top: 56px; right: 0; bottom: 0;
+    width: min(27rem, 100vw); height: calc(100dvh - 56px); max-height: calc(100dvh - 56px);
+    border-radius: 0; border-right: 0; border-bottom: 0; z-index: 40;
+    box-shadow: var(--floating-shadow);
+}
+.topbar-user .assistant.is-wide .assistant-panel { width: min(52rem, 100vw); height: calc(100dvh - 56px); }
+@media (max-width: 40rem) {
+    .topbar-user .assistant-launcher { width: var(--control-h); height: var(--control-h); padding: 0; justify-content: center; }
+    .topbar-user .assistant-launcher span { display: none; }
+    .topbar-user .assistant-panel,
+    .topbar-user .assistant.is-wide .assistant-panel { width: 100vw; }
+}
+/* Browser surface polish (Impeccable craft floor): tabular figures & palette selection. */
+::selection { background: var(--accent-soft); color: var(--text); }
+:is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--accent); }
+main.content :is(.kpi, .stat, .summary-tile, .insight-metric, .mono) { font-variant-numeric: tabular-nums; }

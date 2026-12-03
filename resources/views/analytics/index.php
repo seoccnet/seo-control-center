@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-$view->extend('layouts/app', ['title' => 'Analytics · ' . $project->name]);
+$view->extend('layouts/app', ['title' => 'Analytics · ' . $project->name, 'crumbs' => [['/projects', 'Projects'], ['/projects/' . $project->publicId, $project->name], [null, 'Analytics']]]);
 echo $view->partial('partials/project-header', ['project' => $project, 'active' => 'analytics']);
 $base = '/projects/' . $project->publicId . '/analytics';
 ?>

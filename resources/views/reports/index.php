@@ -32,16 +32,16 @@ $recipients = $old['recipients'] ?? implode("\n", $schedule->recipients ?? []);
 </section>
 
 <section class="card"><h2>Report content</h2><p class="muted">Choose the sections this client needs. The same selection is used in the printable report, HTML email and plain-text email. Stored project data stays available in the dashboard.</p>
-<?php if ($canManage): ?><form class="form" method="post" action="<?= $view->e($base . '/sections') ?>"><?= $view->csrfField() ?><fieldset class="report-section-options"><legend>Included sections</legend><?php foreach (SeoControlCenter\Modules\Reports\ReportSections::LABELS as $key => $label): ?><label><input type="checkbox" name="sections[]" value="<?= $view->e($key) ?>"<?= $sections->has($key) ? ' checked' : '' ?>> <?= $view->e($label) ?></label><?php endforeach; ?></fieldset><?php foreach ($errors as $error): ?><p class="field-error" role="alert"><?= $view->e($error) ?></p><?php endforeach; ?><button class="button button-small" type="submit">Save report sections</button></form><?php else: ?><p><?= $view->e(implode(', ', array_map(static fn(string $key): string => SeoControlCenter\Modules\Reports\ReportSections::LABELS[$key], $sections->enabled))) ?></p><?php endif; ?>
+<?php if ($canManage): ?><form class="form" method="post" action="<?= $view->e($base . '/sections') ?>"><?= $view->csrfField() ?><fieldset class="report-section-options"><legend>Included sections</legend><?php foreach (SeoControlCenter\Modules\Reports\ReportSections::LABELS as $key => $label): ?><label><input type="checkbox" name="sections[]" value="<?= $view->e($key) ?>"<?= $sections->has($key) ? ' checked' : '' ?>> <?= $view->e($label) ?></label><?php endforeach; ?></fieldset><?php foreach ($errors as $error): ?><p class="field-error" role="alert"><?= $view->e($error) ?></p><?php endforeach; ?><button class="button button-small button-ghost" type="submit">Save report sections</button></form><?php else: ?><p><?= $view->e(implode(', ', array_map(static fn(string $key): string => SeoControlCenter\Modules\Reports\ReportSections::LABELS[$key], $sections->enabled))) ?></p><?php endif; ?>
 </section>
 <?php if ($canBrand): ?><section class="card"><h2>Workspace report branding</h2><p class="muted">Shared by every project in this workspace. Give each client workspace its own brand. Blank fields inherit installation branding; this affects reports, while application navigation keeps its installation identity.</p>
 <form class="form" method="post" action="<?= $view->e($base . '/branding') ?>"><?= $view->csrfField() ?>
 <label for="report-brand-name">Report brand name</label><input id="report-brand-name" name="product_name" maxlength="60" value="<?= $view->e($reportBranding->productName ?? '') ?>">
 <label for="report-brand-color">Accent colour</label><input id="report-brand-color" name="accent_color" placeholder="#2f5fd0" maxlength="7" value="<?= $view->e($reportBranding->accentColor ?? '') ?>">
 <label for="report-brand-footer">Report footer</label><textarea id="report-brand-footer" name="report_footer" maxlength="300" rows="3"><?= $view->e($reportBranding->reportFooter ?? '') ?></textarea>
-<button class="button button-small" type="submit">Save workspace branding</button></form>
+<button class="button button-small button-ghost" type="submit">Save workspace branding</button></form>
 <?php if ($hasWorkspaceLogo): ?><p><img class="brand-logo" src="<?= $view->e($base . '/logo') ?>" alt="Current workspace report logo"></p><?php endif; ?>
-<form class="form" enctype="multipart/form-data" method="post" action="<?= $view->e($base . '/logo') ?>"><?= $view->csrfField() ?><label for="report-logo">Workspace report logo</label><input id="report-logo" type="file" name="logo" accept="image/png,image/jpeg,image/webp" required><p class="muted small">PNG, JPEG or WebP, up to 512 KB, 16–2,000 pixels per side. Shown in printable reports. Emails use the brand name and accent without loading images.</p><button class="button button-small" type="submit">Upload workspace logo</button></form>
+<form class="form" enctype="multipart/form-data" method="post" action="<?= $view->e($base . '/logo') ?>"><?= $view->csrfField() ?><label for="report-logo">Workspace report logo</label><input id="report-logo" type="file" name="logo" accept="image/png,image/jpeg,image/webp" required><p class="muted small">PNG, JPEG or WebP, up to 512 KB, 16–2,000 pixels per side. Shown in printable reports. Emails use the brand name and accent without loading images.</p><button class="button button-small button-ghost" type="submit">Upload workspace logo</button></form>
 <form method="post" action="<?= $view->e($base . '/logo') ?>"><?= $view->csrfField() ?><input type="hidden" name="remove_logo" value="1"><button class="button button-small button-ghost" type="submit">Remove workspace report logo</button></form>
 </section><?php endif; ?>
 
@@ -106,7 +106,7 @@ $recipients = $old['recipients'] ?? implode("\n", $schedule->recipients ?? []);
         <?= $view->csrfField() ?>
         <label for="link-label" class="small">For</label><input id="link-label" name="label" required maxlength="120" placeholder="Garden Shop Ltd, marketing team">
         <label for="link-days" class="small">Works for</label><select id="link-days" name="days"><?php foreach (SeoControlCenter\Modules\Reports\ShareLinkService::DAYS as $d): ?><option value="<?= $d ?>"<?= $d === 90 ? ' selected' : '' ?>><?= $d === 365 ? '1 year' : $d . ' days' ?></option><?php endforeach; ?></select>
-        <button class="button button-small">Create link</button>
+        <button class="button button-small button-ghost">Create link</button>
     </form>
     <?php endif; ?>
     <?php if ($shareLinks !== []): ?>
