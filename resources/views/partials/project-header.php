@@ -12,42 +12,57 @@
  * @var string|null $notice  trusted HTML: a compact notice beside the title
  */
 $base = '/projects/' . $project->publicId;
-$tabs = [
-    'overview' => ['Overview', $base],
-    'performance' => ['Performance', $base . '/performance'],
-    'analytics' => ['Analytics', $base . '/analytics'],
-    'pages' => ['Pages', $base . '/pages'],
-    'inventory' => ['Content inventory', $base . '/inventory'],
-    'site-health' => ['Site health', $base . '/site-health'],
-    'indexing' => ['Google indexing', $base . '/indexing'],
-    'page-monitoring' => ['Page monitoring', $base . '/page-monitoring'],
-    'site-migration' => ['Site migration', $base . '/site-migration'],
-    'bot-logs' => ['Bot logs', $base . '/bot-logs'],
-    'keywords' => ['Keywords', $base . '/keywords'],
-    'rankings' => ['Rankings', $base . '/rankings'],
-    'competitors' => ['Competitors', $base . '/competitors'],
-    'article-ideas' => ['Article ideas', $base . '/article-ideas'],
-    'topic-plans' => ['Topic plans', $base . '/topic-plans'],
-    'backlinks' => ['Backlinks', $base . '/backlinks'],
-    'ai-visibility' => ['AI visibility', $base . '/ai-visibility'],
-    'local' => ['Local', $base . '/local'],
-    'opportunities' => ['Opportunities', $base . '/opportunities'],
-    'site-audit' => ['Site audit', $base . '/site-audit'],
-    'lab-tests' => ['Speed tests', $base . '/lab-tests'],
-    'reports' => ['Reports', $base . '/reports'],
-    'annotations' => ['Change timeline', $base . '/annotations'],
-    'change-bundles' => ['Change bundles', $base . '/change-bundles'],
-    'data-quality' => ['Data quality', $base . '/data-quality'],
-    'content-briefs' => ['Content briefs', $base . '/content-briefs'],
-    'settings' => ['Settings', $base . '/edit'],
+$primaryTabs = [
+    'overview' => ['Overview', ''],
+    'performance' => ['Performance', '/performance'],
+    'analytics' => ['Analytics', '/analytics'],
+    'opportunities' => ['Opportunities', '/opportunities'],
+];
+/**
+ * Single source of truth for project dropdowns and module sub-navigation (#48).
+ * Every dropdown and its sub-nav bar render from this exact map so they never drift.
+ */
+$navGroups = [
+    'Research' => [
+        'pages' => ['Pages', '/pages'],
+        'inventory' => ['Content inventory', '/inventory'],
+        'keywords' => ['Keywords', '/keywords'],
+        'research' => ['Keyword research', '/keywords/research'],
+        'article-ideas' => ['Article ideas', '/article-ideas'],
+        'topic-plans' => ['Topic plans', '/topic-plans'],
+        'topics' => ['Topics & owners', '/keywords/topics'],
+        'on-file' => ['Research on file', '/keywords/research/on-file'],
+        'investigations' => ['Investigations', '/investigations'],
+        'rankings' => ['Rankings', '/rankings'],
+        'changes' => ['Results-page changes', '/rankings/changes'],
+        'competitors' => ['Competitors', '/competitors'],
+    ],
+    'Improve' => [
+        'content-briefs' => ['Content briefs', '/content-briefs'],
+        'site-audit' => ['Site audit', '/site-audit'],
+        'internal-links' => ['Internal links', '/site-audit/links'],
+        'lab-tests' => ['Speed tests', '/lab-tests'],
+        'page-monitoring' => ['Page monitoring', '/page-monitoring'],
+        'site-migration' => ['Site migration', '/site-migration'],
+        'bot-logs' => ['Bot logs', '/bot-logs'],
+        'backlinks' => ['Backlinks', '/backlinks'],
+    ],
+    'Visibility' => [
+        'site-health' => ['Site health', '/site-health'],
+        'indexing' => ['Google indexing', '/indexing'],
+        'ai-visibility' => ['AI visibility', '/ai-visibility'],
+        'local' => ['Local rankings', '/local'],
+        'locations' => ['Locations & reviews', '/local/locations'],
+    ],
+    'Manage' => [
+        'annotations' => ['Change timeline', '/annotations'],
+        'change-bundles' => ['Change bundles', '/change-bundles'],
+        'data-quality' => ['Data quality', '/data-quality'],
+        'reports' => ['Reports', '/reports'],
+        'settings' => ['Settings', '/edit'],
+    ],
 ];
 $initial = mb_strtoupper(mb_substr($project->name, 0, 1)) ?: '?';
-$tabGroups = [
-    'Research' => ['pages', 'inventory', 'keywords', 'rankings', 'competitors', 'article-ideas', 'topic-plans'],
-    'Improve' => ['content-briefs', 'site-audit', 'lab-tests', 'page-monitoring', 'site-migration', 'bot-logs', 'backlinks'],
-    'Visibility' => ['site-health', 'indexing', 'ai-visibility', 'local'],
-    'Manage' => ['annotations', 'change-bundles', 'data-quality', 'reports', 'settings'],
-];
 $groupIcons = ['Research' => 'search', 'Improve' => 'pulse', 'Visibility' => 'eye', 'Manage' => 'settings'];
 ?>
 <header class="project-header">
@@ -72,21 +87,21 @@ $groupIcons = ['Research' => 'search', 'Improve' => 'pulse', 'Visibility' => 'ey
     </div>
     <div class="project-nav-row">
     <nav class="project-primary-tabs" aria-label="Primary project sections">
-        <?php foreach (['overview', 'performance', 'analytics', 'opportunities'] as $key): [$label, $href] = $tabs[$key]; ?>
-            <a href="<?= $view->e($href) ?>"<?= $key === $active ? ' aria-current="page"' : '' ?>><?= $view->e($label) ?></a>
+        <?php foreach ($primaryTabs as $key => [$label, $suffix]): ?>
+            <a href="<?= $view->e($base . $suffix) ?>"<?= $key === $active ? ' aria-current="page"' : '' ?>><?= $view->e($label) ?></a>
         <?php endforeach; ?>
     </nav>
     <nav class="project-navigation" aria-label="Project sections">
-        <?php foreach ($tabGroups as $group => $keys): ?>
-            <details class="project-nav-group" name="project-sections" data-project-nav<?= in_array($active, $keys, true) ? ' data-active-group' : '' ?>>
+        <?php foreach ($navGroups as $group => $items): ?>
+            <details class="project-nav-group" name="project-sections" data-project-nav<?= array_key_exists($active, $items) ? ' data-active-group' : '' ?>>
                 <summary>
                     <?= $view->icon($groupIcons[$group]) ?>
                     <span class="project-nav-label"><?= $view->e($group) ?></span>
                     <svg class="project-nav-chevron" viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </summary>
                 <div class="project-nav-links">
-                    <?php foreach ($keys as $key): [$label, $href] = $tabs[$key]; ?>
-                        <a href="<?= $view->e($href) ?>"<?= $key === $active ? ' aria-current="page"' : '' ?>><span><?= $view->e($label) ?></span><?php if ($key === $active): ?><span class="project-nav-check" aria-hidden="true">✓</span><?php endif; ?></a>
+                    <?php foreach ($items as $key => [$label, $suffix]): ?>
+                        <a href="<?= $view->e($base . $suffix) ?>"<?= $key === $active ? ' aria-current="page"' : '' ?>><span><?= $view->e($label) ?></span><?php if ($key === $active): ?><span class="project-nav-check" aria-hidden="true">✓</span><?php endif; ?></a>
                     <?php endforeach; ?>
                 </div>
             </details>
@@ -95,4 +110,4 @@ $groupIcons = ['Research' => 'search', 'Improve' => 'pulse', 'Visibility' => 'ey
     </div>
 </header>
 
-<?= $view->partial('partials/module-navigation', ['project' => $project, 'active' => $active]) ?>
+<?= $view->partial('partials/module-navigation', ['project' => $project, 'active' => $active, 'groups' => $navGroups]) ?>

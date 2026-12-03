@@ -8,6 +8,7 @@ import './module-navigation.js';
 import './quests.js';
 import './wordpress-plugin-notice.js';
 import './market-select.js';
+import './quick-jump.js';
 
 const navigationToggle = document.querySelector('[data-navigation-toggle]');
 const sidebar = document.getElementById('app-navigation');
