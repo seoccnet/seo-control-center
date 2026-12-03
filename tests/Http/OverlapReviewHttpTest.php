@@ -31,11 +31,12 @@ final class OverlapReviewHttpTest extends TestCase
             ['url' => 'https://shop.acme.test/blog/mold-on-pepper', 'title' => 'Mold on pepper', 'text' => self::TEXT],
             ['url' => 'https://shop.acme.test/blog/blossom-rot', 'title' => 'Blossom rot', 'text' => self::TEXT . ' Most growers notice it too late.'],
         ];
+        $today = $this->s->container->make(\SeoControlCenter\Core\Support\Clock::class)->now()->format('Y-m-d');
         $this->s->container->make(InMemoryContentItems::class)->records[$this->s->acmeProject->id] = [
-            ['source' => 'search_console', 'url' => 'https://shop.acme.test/blog/mold-on-pepper', 'ref' => 'a', 'title' => null, 'status' => 'impressions', 'observed_at' => '2026-10-20', 'detail' => '900 impressions, 30 clicks in 28 days', 'impressions' => 900, 'clicks' => 30],
-            ['source' => 'search_console', 'url' => 'https://shop.acme.test/blog/blossom-rot', 'ref' => 'b', 'title' => null, 'status' => 'impressions', 'observed_at' => '2026-10-20', 'detail' => '200 impressions, 4 clicks in 28 days', 'impressions' => 200, 'clicks' => 4],
+            ['source' => 'search_console', 'url' => 'https://shop.acme.test/blog/mold-on-pepper', 'ref' => 'a', 'title' => null, 'status' => 'impressions', 'observed_at' => $today, 'detail' => '900 impressions, 30 clicks in 28 days', 'impressions' => 900, 'clicks' => 30],
+            ['source' => 'search_console', 'url' => 'https://shop.acme.test/blog/blossom-rot', 'ref' => 'b', 'title' => null, 'status' => 'impressions', 'observed_at' => $today, 'detail' => '200 impressions, 4 clicks in 28 days', 'impressions' => 200, 'clicks' => 4],
         ];
-        $this->s->container->make(InMemoryArticleIdeas::class)->replaceIdeas($this->s->acmeProject->id, $this->s->acme->id, 1, [self::idea('mold on pepper'), self::idea('pepper mold')], '2026-10-20 10:00:00');
+        $this->s->container->make(InMemoryArticleIdeas::class)->replaceIdeas($this->s->acmeProject->id, $this->s->acme->id, 1, [self::idea('mold on pepper'), self::idea('pepper mold')], $today . ' 10:00:00');
     }
 
     public function testNearDuplicatesReachTheOpportunitySignalsUntilKeptSeparate(): void

@@ -771,3 +771,98 @@ main.content .brief-list > .brief-list-item:hover { background: color-mix(in srg
 .overview-country-bar .track { fill: var(--surface-2); }
 .overview-country-list .is-other { padding-top: .35rem; border-top: 1px dashed var(--border); }
 .overview-audience .overview-about { margin-top: 1rem; }
+
+/* ---- Shell ergonomics, ultrawide container & topbar Ask AI (#46) --------------------- */
+/* Keep wide desktop monitors (2560px–3440px) scannable instead of stretching cards and
+   toolbars past 3,000px, and keep the left navigation anchored on tall pages. */
+@media (min-width: 60rem) {
+    .sidebar { position: sticky; top: 0; height: 100dvh; overflow-y: auto; }
+    .content { max-width: 90rem; margin-inline: auto; }
+}
+/* Move Ask AI into the topbar as a 32px Primer button opening a right-edge drawer so it
+   never floats over table rows or right-aligned card actions. */
+.topbar-user .assistant { position: static; right: auto; bottom: auto; display: inline-flex; align-items: center; }
+.topbar-user .assistant-launcher {
+    height: var(--control-h); min-height: var(--control-h); padding: 0 .75rem;
+    border-radius: var(--radius); border: 1px solid var(--accent);
+    background: var(--accent-soft); color: var(--link);
+    font-size: .8125rem; font-weight: 600; box-shadow: none;
+}
+.topbar-user .assistant-launcher:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); filter: none; }
+.topbar-user .assistant-launcher:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.topbar-user .assistant.is-open .assistant-launcher { display: inline-flex; background: var(--accent); color: #ffffff; border-color: var(--accent); }
+.topbar-user .assistant-panel {
+    position: fixed; top: 56px; right: 0; bottom: 0;
+    width: min(27rem, 100vw); height: calc(100dvh - 56px); max-height: calc(100dvh - 56px);
+    border-radius: 0; border-right: 0; border-bottom: 0; z-index: 40;
+    box-shadow: var(--floating-shadow);
+}
+.topbar-user .assistant.is-wide .assistant-panel { width: min(52rem, 100vw); height: calc(100dvh - 56px); }
+@media (max-width: 40rem) {
+    .topbar-user .assistant-launcher { width: var(--control-h); height: var(--control-h); padding: 0; justify-content: center; }
+    .topbar-user .assistant-launcher span { display: none; }
+    .topbar-user .assistant-panel,
+    .topbar-user .assistant.is-wide .assistant-panel { width: 100vw; }
+}
+/* Browser surface polish (Impeccable craft floor): tabular figures & palette selection. */
+::selection { background: var(--accent-soft); color: var(--text); }
+:is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--accent); }
+main.content :is(.kpi, .stat, .summary-tile, .insight-metric, .mono) { font-variant-numeric: tabular-nums; }
+
+/* ---- Promoted Site Audit tools strip (#48) & Cmd+K Quick Jump (#49) ----------------- */
+.audit-tools-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: -.25rem 0 .25rem; }
+.audit-tools-bar .chip { text-decoration: none; }
+.audit-tools-bar .chip:hover { border-color: var(--accent); color: var(--link); }
+
+.quick-jump-trigger {
+    display: inline-flex; align-items: center; gap: .4rem;
+    height: var(--control-h); min-height: var(--control-h); padding: 0 .625rem;
+    border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--btn-bg); color: var(--muted);
+    font: inherit; font-size: .8125rem; cursor: pointer; white-space: nowrap;
+}
+.quick-jump-trigger:hover { background: var(--btn-hover); color: var(--text); }
+.quick-jump-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.quick-jump-trigger .ic { width: 14px; height: 14px; }
+.quick-jump-trigger kbd {
+    padding: 0 .35rem; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--bg); color: var(--muted);
+    font-family: var(--font-mono); font-size: .7rem; line-height: 1.5;
+}
+@media (max-width: 40rem) {
+    .quick-jump-trigger { width: var(--control-h); padding: 0; justify-content: center; }
+    .quick-jump-trigger :is(span, kbd) { display: none; }
+}
+.quick-jump-dialog {
+    width: min(34rem, calc(100vw - 2rem)); margin: 10vh auto auto; padding: 0;
+    border: 1px solid var(--border); border-radius: 12px;
+    background: var(--surface); color: var(--text); box-shadow: var(--floating-shadow);
+    overflow: hidden;
+}
+.quick-jump-dialog::backdrop { background: rgb(1 4 9 / 0.55); }
+.quick-jump-head {
+    display: flex; align-items: center; gap: .5rem; padding: .625rem .75rem;
+    background: var(--surface-2); border-bottom: 1px solid var(--border);
+}
+.quick-jump-head .ic { width: 16px; height: 16px; color: var(--muted); flex-shrink: 0; }
+.quick-jump-head input {
+    flex: 1; min-width: 0; height: 28px; border: 0; background: transparent;
+    color: var(--text); font: inherit; font-size: .875rem; outline: none;
+}
+.quick-jump-close {
+    height: 24px; padding: 0 .45rem; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--bg); color: var(--muted); font-family: var(--font-mono); font-size: .72rem; cursor: pointer;
+}
+.quick-jump-close:hover { color: var(--text); }
+.quick-jump-list { list-style: none; margin: 0; padding: .35rem; max-height: min(22rem, 55vh); overflow-y: auto; }
+.quick-jump-item {
+    display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+    padding: .5rem .625rem; border-radius: var(--radius);
+    color: var(--text); text-decoration: none; font-size: .875rem;
+}
+.quick-jump-item:hover, .quick-jump-item.is-active { background: var(--accent-soft); color: var(--link); }
+.quick-jump-group {
+    padding: 0 .45rem; border: 1px solid var(--border); border-radius: 2em;
+    font-size: .72rem; color: var(--muted); white-space: nowrap;
+}
+.quick-jump-empty { padding: 1rem; text-align: center; color: var(--muted); font-size: .875rem; }

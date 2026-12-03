@@ -219,7 +219,10 @@ final readonly class PdoSiteAuditRepository implements SiteAuditRepository
                     --$room;
                 }
                 if ($id !== null) {
-                    $this->db->execute('INSERT IGNORE INTO site_audit_resource_refs (audit_id, page_id, resource_id, kind) VALUES (?, ?, ?, ?)', [$audit->id, $page->id, $id, $resource['kind']]);
+                    $this->db->execute(
+                        'INSERT IGNORE INTO site_audit_resource_refs (audit_id, page_id, resource_id, kind, place, nofollow) VALUES (?, ?, ?, ?, ?, ?)',
+                        [$audit->id, $page->id, $id, $resource['kind'], is_string($resource['place'] ?? null) ? $resource['place'] : null, ($resource['nofollow'] ?? false) === true ? 1 : 0],
+                    );
                 }
             }
             foreach ($result->discovered as $url) {
@@ -259,8 +262,8 @@ final readonly class PdoSiteAuditRepository implements SiteAuditRepository
                 }
                 foreach (array_chunk($ids, self::CHUNK) as $chunk) {
                     $this->db->execute(
-                        'INSERT IGNORE INTO site_audit_links (audit_id, from_page_id, to_page_id, anchor, place, link_class, link_confidence) VALUES ' . implode(', ', array_fill(0, count($chunk), '(?, ?, ?, ?, ?, ?, ?)')),
-                        array_merge(...array_map(static fn(int $id): array => [$audit->id, $page->id, $id, ($context[$id]['anchor'] ?? '') !== '' ? $context[$id]['anchor'] : null, $context[$id]['place'] ?? null, $context[$id]['class'] ?? null, $context[$id]['confidence'] ?? null], $chunk)),
+                        'INSERT IGNORE INTO site_audit_links (audit_id, from_page_id, to_page_id, anchor, place, link_class, link_confidence, nofollow) VALUES ' . implode(', ', array_fill(0, count($chunk), '(?, ?, ?, ?, ?, ?, ?, ?)')),
+                        array_merge(...array_map(static fn(int $id): array => [$audit->id, $page->id, $id, ($context[$id]['anchor'] ?? '') !== '' ? $context[$id]['anchor'] : null, $context[$id]['place'] ?? null, $context[$id]['class'] ?? null, $context[$id]['confidence'] ?? null, ($context[$id]['nofollow'] ?? false) === true ? 1 : 0], $chunk)),
                     );
                 }
                 $withText = array_values(array_filter($ids, static fn(int $id): bool => ($context[$id]['context'] ?? null) !== null));
@@ -430,6 +433,59 @@ final readonly class PdoSiteAuditRepository implements SiteAuditRepository
         }
 
         return $links;
+    }
+
+    public function linkClasses(int $auditId): array
+    {
+        $links = [];
+        foreach ($this->db->fetchAll('SELECT from_page_id, to_page_id, link_class, place, nofollow FROM site_audit_links WHERE audit_id = ?', [$auditId]) as $row) {
+            $links[] = [(int) $row['from_page_id'], (int) $row['to_page_id'], is_string($row['link_class'] ?? null) ? $row['link_class'] : null, is_string($row['place'] ?? null) ? $row['place'] : null, ((int) ($row['nofollow'] ?? 0)) === 1];
+        }
+
+        return $links;
+    }
+
+    public function nofollowLinks(int $auditId): array
+    {
+        $links = [];
+        foreach ($this->db->fetchAll(
+            'SELECT l.from_page_id, p.url FROM site_audit_links l JOIN site_audit_pages p ON p.id = l.to_page_id AND p.audit_id = l.audit_id
+             WHERE l.audit_id = ? AND l.nofollow = 1 ORDER BY l.from_page_id, p.url',
+            [$auditId],
+        ) as $row) {
+            $pageId = (int) $row['from_page_id'];
+            $links[$pageId][] = (string) $row['url'];
+        }
+
+        return $links;
+    }
+
+    public function textAnchors(int $auditId): array
+    {
+        $links = [];
+        foreach ($this->db->fetchAll(
+            'SELECT l.from_page_id, l.anchor, p.url FROM site_audit_links l JOIN site_audit_pages p ON p.id = l.to_page_id AND p.audit_id = l.audit_id
+             WHERE l.audit_id = ? AND l.link_class = ? ORDER BY l.from_page_id, p.url LIMIT 20000',
+            [$auditId, \SeoControlCenter\Domain\InternalLinks\LinkClass::EDITORIAL],
+        ) as $row) {
+            $links[(int) $row['from_page_id']][] = ['anchor' => is_string($row['anchor'] ?? null) ? $row['anchor'] : null, 'url' => (string) $row['url']];
+        }
+
+        return $links;
+    }
+
+    public function externalRefs(int $auditId): array
+    {
+        $refs = [];
+        foreach ($this->db->fetchAll(
+            'SELECT f.page_id, r.url, f.place, f.nofollow FROM site_audit_resource_refs f JOIN site_audit_resources r ON r.id = f.resource_id AND r.audit_id = f.audit_id
+             WHERE f.audit_id = ? AND f.kind = \'external\' AND f.place IS NOT NULL ORDER BY f.page_id, r.id LIMIT 5000',
+            [$auditId],
+        ) as $row) {
+            $refs[] = ['pageId' => (int) $row['page_id'], 'url' => (string) $row['url'], 'place' => is_string($row['place'] ?? null) ? $row['place'] : null, 'nofollow' => ((int) ($row['nofollow'] ?? 0)) === 1];
+        }
+
+        return $refs;
     }
 
     public function linkSources(int $auditId, int $pageId, int $limit): array

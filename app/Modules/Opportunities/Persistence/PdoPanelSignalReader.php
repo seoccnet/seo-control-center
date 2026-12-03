@@ -79,7 +79,7 @@ final readonly class PdoPanelSignalReader implements PanelSignalReader
                     }
                 }
                 $inspections[] = ['url' => $record->url, 'verdict' => $record->result->verdict, 'coverage' => $record->result->coverage, 'date' => $record->checkedAt, 'lost' => isset($lost[$record->url]), 'former_clicks' => $former[$record->url] ?? null,
-                    'google_canonical' => $record->result->googleCanonical, 'user_canonical' => $record->result->userCanonical, 'canonical_mismatch' => $record->result->canonicalMismatch(), 'rich_errors' => $richErrors];
+                    'google_canonical' => $record->result->googleCanonical, 'user_canonical' => $record->result->userCanonical, 'canonical_mismatch' => $record->canonicalMismatch(), 'rich_errors' => $richErrors];
             }
             $coverage['indexing'] = SignalCoverage::at($dates !== [] ? max($dates) : null, $now, 14);
         }

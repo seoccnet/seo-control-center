@@ -11,21 +11,25 @@ use SeoControlCenter\Core\Support\Clock;
 use SeoControlCenter\Domain\BotLogs\CrawlerIpRanges;
 
 /**
- * Google's and Bing's published crawler IP ranges (1.2.1), fetched over
- * HTTPS from their documented addresses and cached on disk for a day, so a
- * log import makes at most a few requests. Nothing about the installation
- * or its logs is sent. When a file cannot be read, a cached copy up to 30
- * days old is used; without one, that crawler is left unverified.
+ * The published crawler IP ranges of Google, Bing, OpenAI and Apple (1.2.1),
+ * fetched over HTTPS from their documented addresses and cached on disk for a
+ * day, so a log import makes at most a few requests. Nothing about the
+ * installation or its logs is sent. When a file cannot be read, a cached copy
+ * up to 30 days old is used; without one, that crawler is left unverified.
  */
 final class PublishedCrawlerRanges implements CrawlerRangeSource
 {
-    /** Bot key => published range files. */
+    /** Bot key (LogLineParser::BOTS) => published range files. */
     public const array SOURCES = [
         'googlebot' => [
             'https://developers.google.com/static/search/apis/ipranges/googlebot.json',
             'https://developers.google.com/static/search/apis/ipranges/special-crawlers.json',
         ],
         'bingbot' => ['https://www.bing.com/toolbox/bingbot.json'],
+        // OpenAI publishes one file per agent: training, search, and user browsing.
+        'gptbot' => ['https://openai.com/gptbot.json'],
+        'openai' => ['https://openai.com/searchbot.json', 'https://openai.com/chatgpt-user.json'],
+        'applebot' => ['https://search.developer.apple.com/applebot.json'],
     ];
     private const int FRESH_SECONDS = 86400;
     private const int STALE_SECONDS = 30 * 86400;

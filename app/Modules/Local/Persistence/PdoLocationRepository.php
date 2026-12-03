@@ -23,7 +23,7 @@ final readonly class PdoLocationRepository implements LocationRepository
                     $points[$index] = $position;
                 }
             }
-            return new \SeoControlCenter\Modules\Local\BranchGrid((string) $r['public_id'], (string) $r['keyword'], new \SeoControlCenter\Domain\Local\LocalGrid(0, (string) $r['checked_on'], (int) $r['size'], (int) $r['spacing'], $branch->area, $points, (string) $r['status']), is_string($r['error']) ? $r['error'] : null);
+            return new \SeoControlCenter\Modules\Local\BranchGrid((string) $r['public_id'], (string) $r['keyword'], new \SeoControlCenter\Domain\Local\LocalGrid(0, (string) $r['checked_on'], (int) $r['size'], (int) $r['spacing'], $branch->area, $points, (string) $r['status'], \SeoControlCenter\Domain\Local\LocalGrid::rivalsFromJson($r['rivals'] ?? null)), is_string($r['error']) ? $r['error'] : null);
         }, $this->db->fetchAll('SELECT * FROM local_location_grids WHERE project_id = ? AND location_public_id = ? ORDER BY public_id DESC LIMIT 12', [$projectId, $location]));
     }
     public function queuedGrid(int $projectId, string $location): ?\SeoControlCenter\Modules\Local\BranchGrid
@@ -48,9 +48,13 @@ final readonly class PdoLocationRepository implements LocationRepository
             $this->db->execute('INSERT INTO local_location_grids (project_id, location_public_id, public_id, keyword, checked_on, size, spacing, positions, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'queued\')', [$projectId, $location, $grid->publicId, $grid->keyword, $grid->grid->checkedOn, $grid->grid->size, $grid->grid->spacing, '{}']);
         });
     }
-    public function saveGridPoint(int $projectId, string $publicId, int $index, ?int $position): void
+    /** @param list<array{cid: ?string, title: string, position: int}> $rivals */
+    public function saveGridPoint(int $projectId, string $publicId, int $index, ?int $position, array $rivals = []): void
     {
-        $this->db->execute('UPDATE local_location_grids SET positions = JSON_SET(positions, ?, JSON_EXTRACT(?, \'$\')) WHERE project_id = ? AND public_id = ? AND status = \'queued\'', ['$.' . '"' . $index . '"', json_encode($position, JSON_THROW_ON_ERROR), $projectId, $publicId]);
+        $this->db->execute(
+            'UPDATE local_location_grids SET positions = JSON_SET(positions, ?, JSON_EXTRACT(?, \'$\')), rivals = JSON_SET(COALESCE(rivals, \'{}\'), ?, JSON_EXTRACT(?, \'$\')) WHERE project_id = ? AND public_id = ? AND status = \'queued\'',
+            ['$.' . '"' . $index . '"', json_encode($position, JSON_THROW_ON_ERROR), '$.' . '"' . $index . '"', json_encode(array_values($rivals), JSON_THROW_ON_ERROR), $projectId, $publicId],
+        );
     }
     public function finishGrid(int $projectId, string $publicId, string $status, ?string $error = null): void
     {

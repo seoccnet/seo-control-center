@@ -133,6 +133,42 @@ interface SiteAuditRepository
     public function links(int $auditId): array;
 
     /**
+     * Every internal link with what kind of link it is (#31), so the link graph
+     * can be weighted: a footer menu is not worth a link in the text. An audit
+     * crawled before classes were stored answers nulls, which weigh as unknown.
+     *
+     * @return list<array{0: int, 1: int, 2: ?string, 3: ?string, 4: bool}> from page ID, to page ID, link class, place, rel=nofollow
+     */
+    public function linkClasses(int $auditId): array;
+
+    /**
+     * Internal links the source pages marked rel="nofollow" (#31), grouped by the
+     * page that carries them, so the audit can flag them. Empty for audits
+     * crawled before the attribute was recorded.
+     *
+     * @return array<int, list<string>> source page ID => target URLs, in URL order
+     */
+    public function nofollowLinks(int $auditId): array;
+
+    /**
+     * The anchors of the audit's links in the running text, grouped by the page
+     * that carries them (#31). Menus, cards and footers are left out: their text
+     * is part of the template, not a description of the target.
+     *
+     * @return array<int, list<array{anchor: ?string, url: string}>> source page ID => its text links, in target URL order
+     */
+    public function textAnchors(int $auditId): array;
+
+    /**
+     * The audit's external links with where they sit and whether they are
+     * followed (#31), so equity leaving the site through the template can be
+     * told from an editorial citation.
+     *
+     * @return list<array{pageId: int, url: string, place: ?string, nofollow: bool}>
+     */
+    public function externalRefs(int $auditId): array;
+
+    /**
      * @return list<AuditPage> fetched pages in URL order
      */
     public function pages(int $auditId, int $offset, int $limit): array;

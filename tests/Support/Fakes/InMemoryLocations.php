@@ -39,11 +39,12 @@ final class InMemoryLocations implements LocationRepository, LocationScheduler
         }
         $this->grids[$projectId][$location][$grid->publicId] = $grid;
     }
-    public function saveGridPoint(int $projectId, string $publicId, int $index, ?int $position): void
+    /** @param list<array{cid: ?string, title: string, position: int}> $rivals */
+    public function saveGridPoint(int $projectId, string $publicId, int $index, ?int $position, array $rivals = []): void
     {
         foreach ($this->grids[$projectId] ?? [] as $location => $grids) {
             if (isset($grids[$publicId])) {
-                $this->grids[$projectId][$location][$publicId] = $grids[$publicId]->withPoint($index, $position);
+                $this->grids[$projectId][$location][$publicId] = $grids[$publicId]->withPoint($index, $position, $rivals);
             }
         }
     }

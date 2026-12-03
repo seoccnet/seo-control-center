@@ -24,7 +24,15 @@ final readonly class OutreachService
 {
     public const int CANDIDATES = 300;
     public const array STATUS_LABELS = ['to_contact' => 'To contact', 'contacted' => 'Contacted', 'won' => 'Won', 'declined' => 'Declined'];
-    public const array SOURCE_LABELS = ['mention' => 'Unlinked mention', 'lost' => 'Lost link', 'broken' => 'Link to a missing page', 'manual' => 'Added by hand'];
+    /**
+     * 'gap' is a suggestion source only: link_outreach.source has no such value,
+     * so an added gap prospect is stored as 'manual' (no migration in this fix).
+     */
+    public const array SOURCE_LABELS = ['mention' => 'Unlinked mention', 'lost' => 'Lost link', 'broken' => 'Link to a missing page', 'gap' => 'Links to competitors', 'manual' => 'Added by hand'];
+    /** A gap prospect links to at least this many competitors ... */
+    private const int MIN_GAP_TARGETS = 2;
+    /** ... has a spam score below this ... */
+    private const int MAX_GAP_SPAM = 30;
 
     public function __construct(
         private OutreachRepository $outreach,
@@ -144,13 +152,14 @@ final readonly class OutreachService
         }
         $own = DisavowService::normalize($project->primaryDomain);
         $found = [];
-        $offer = static function (string $host, string $source, ?string $page, ?string $target, ?int $rank, ?string $detail) use (&$found, $skip, $own): void {
+        $offer = static function (string $host, string $source, ?string $page, ?string $target, ?int $rank, ?string $detail, ?int $priority = null) use (&$found, $skip, $own): void {
             $domain = DisavowService::normalize($host);
             if ($domain === null || isset($skip[$domain]) || ($own !== null && ($domain === $own || str_ends_with($domain, '.' . $own)))) {
                 return;
             }
-            if (!isset($found[$domain]) || ($rank ?? -1) > ($found[$domain]['rank'] ?? -1)) {
-                $found[$domain] = ['domain' => $domain, 'source' => $source, 'pageUrl' => $page, 'targetUrl' => $target, 'rank' => $rank, 'detail' => $detail];
+            $priority ??= $rank ?? -1;
+            if (!isset($found[$domain]) || $priority > $found[$domain]['priority']) {
+                $found[$domain] = ['domain' => $domain, 'source' => $source, 'pageUrl' => $page, 'targetUrl' => $target, 'rank' => $rank, 'detail' => $detail, 'priority' => $priority];
             }
         };
 
@@ -178,10 +187,27 @@ final readonly class OutreachService
                 $offer((string) parse_url($link->sourceUrl, PHP_URL_HOST), 'broken', $link->sourceUrl, $dead['url'], $link->domainRank, 'Points to ' . $dead['url'] . ': ' . $dead['problem']);
             }
         }
+        // The stored competitor link gap (#25): domains that already link to
+        // several competitors are proven prospects, so the ones linking to the
+        // most of them come first, weighted by their authority.
+        $gap = $this->results->find($project->id, 'bl_gap');
+        if ($gap !== null && $gap->fetchedAt !== null) {
+            foreach ($gap->referringDomains() as $domain) {
+                $targets = $domain->targets ?? 0;
+                if ($targets < self::MIN_GAP_TARGETS || ($domain->spamScore ?? 0) >= self::MAX_GAP_SPAM || self::linking($domain->domain, $linking)) {
+                    continue;
+                }
+                $offer($domain->domain, 'gap', null, null, $domain->rank, sprintf('Links to %d competitors', $targets), ($domain->rank ?? 0) * $targets);
+            }
+        }
         $list = array_values($found);
-        usort($list, static fn(array $a, array $b): int => [$b['rank'] ?? -1, $a['domain']] <=> [$a['rank'] ?? -1, $b['domain']]);
+        usort($list, static fn(array $a, array $b): int => [$b['priority'], $a['domain']] <=> [$a['priority'], $b['domain']]);
 
-        return array_slice($list, 0, self::CANDIDATES);
+        return array_slice(array_map(static function (array $candidate): array {
+            unset($candidate['priority']);
+
+            return $candidate;
+        }, $list), 0, self::CANDIDATES);
     }
 
     /** @param array<string, true> $linking */

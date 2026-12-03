@@ -31,7 +31,7 @@ final class ContentBriefsModule implements Module
     public function registerServices(Container $container): void
     {
         $container->singleton(BriefRepository::class, static fn(Container $c): BriefRepository => new PdoBriefRepository($c->make(Connection::class), $c->make(Clock::class)));
-        $container->singleton(BriefBuilder::class, static fn(Container $c): BriefBuilder => new BriefBuilder($c->make(PageService::class), $c->make(KeywordRepository::class), $c->make(RankingRepository::class), $c->make(OpportunityRepository::class), $c->make(Clock::class)));
+        $container->singleton(BriefBuilder::class, static fn(Container $c): BriefBuilder => new BriefBuilder($c->make(PageService::class), $c->make(KeywordRepository::class), $c->make(RankingRepository::class), $c->make(OpportunityRepository::class), $c->make(Clock::class), $c->has(\SeoControlCenter\Domain\Comparison\AnalysisRepository::class) ? $c->make(\SeoControlCenter\Domain\Comparison\AnalysisRepository::class) : null));
         $container->singleton(BriefService::class, static fn(Container $c): BriefService => new BriefService(
             $c->make(BriefRepository::class),
             $c->make(BriefBuilder::class),

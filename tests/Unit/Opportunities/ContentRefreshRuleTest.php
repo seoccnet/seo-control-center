@@ -45,6 +45,55 @@ final class ContentRefreshRuleTest extends TestCase
         self::assertStringContainsString('Do not only change the date', $plan->cautions[0]);
     }
 
+    /** #29: a slow decline is found without an old sitemap date, and outside article folders. */
+    public function testASlowDeclineIsFoundWhateverTheFolderAndWithoutAnOldDate(): void
+    {
+        $decline = [
+            'url' => 'https://s.test/seeds/blue-dream',
+            'clicks' => [400, 300, 220, 160],
+            'drop' => 0.6,
+            'lost' => 80,
+            'cause' => 'rankings',
+            'positionBefore' => 4.0,
+            'positionNow' => 9.5,
+            'impressionsBefore' => 9000,
+            'impressionsNow' => 8200,
+        ];
+        $signals = new ProjectSignals(
+            searchConsoleWindow: '2026-09-27 – 2026-10-24',
+            // A product page with a fresh sitemap date: the ageing check alone would skip it.
+            pages: [new DimensionRow('https://s.test/seeds/blue-dream', new Metrics(40, 8200, 9.5))],
+            analysisDate: '2026-10-25',
+            pageUpdates: ['https://s.test/seeds/blue-dream' => '2026-09-01'],
+            slowDecline: [$decline],
+        );
+        $found = (new ContentRefreshRule())->evaluate($signals);
+
+        self::assertCount(1, $found);
+        self::assertSame('page:https://s.test/seeds/blue-dream', $found[0]->subject);
+        self::assertSame('/seeds/blue-dream lost about 80 clicks a quarter for a year', $found[0]->title);
+        $evidence = array_column($found[0]->evidence, 'value', 'label');
+        self::assertStringContainsString('Clicks per quarter: 400 → 300 → 220 → 160', $evidence['Slow decline']);
+        self::assertStringContainsString('It lost positions', $evidence['Apparent cause']);
+        self::assertSame(['search_console'], (new ContentRefreshRule())->requires($found[0]), 'A decline needs no sitemap date.');
+        self::assertSame(['search_console', 'page_dates'], (new ContentRefreshRule())->requires(null), 'The ageing check still needs the sitemap date.');
+
+        // The same page qualifies twice: one finding, and it is the decline one.
+        $both = new ProjectSignals(
+            searchConsoleWindow: '2026-09-27 – 2026-10-24',
+            pages: [new DimensionRow('https://s.test/blog/old-guide', new Metrics(40, 900, 9.0))],
+            analysisDate: '2026-10-25',
+            pageUpdates: ['https://s.test/blog/old-guide' => '2023-01-01'],
+            slowDecline: [['url' => 'https://s.test/blog/old-guide'] + $decline],
+        );
+        $deduped = (new ContentRefreshRule())->evaluate($both);
+        self::assertCount(1, $deduped);
+        self::assertContains('Slow decline', array_column($deduped[0]->evidence, 'label'));
+
+        // A page that has already fallen to zero clicks is not a refresh.
+        self::assertSame([], (new ContentRefreshRule())->evaluate(new ProjectSignals(slowDecline: [['clicks' => [400, 300, 200, 0]] + $decline])));
+    }
+
     public function testEveryPlanSaysHowWellTestedItsKindOfChangeIs(): void
     {
         $library = new PlaybookLibrary();

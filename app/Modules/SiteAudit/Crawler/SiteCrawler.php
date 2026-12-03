@@ -24,6 +24,10 @@ final class SiteCrawler
     public const int MAX_BYTES = 2 * 1024 * 1024;
     private const int MAX_SITEMAP_BYTES = 20 * 1024 * 1024;
     private const int MAX_CHILD_SITEMAPS = 20;
+    /** The user-agent tokens of Google's crawlers, which X-Robots-Tag may scope its directives to. */
+    private const array GOOGLEBOT_TOKENS = ['googlebot', 'googlebot-news', 'googlebot-image', 'googlebot-video'];
+    /** Directives that carry a value after a colon, so their prefix is no crawler. */
+    private const array VALUED_DIRECTIVES = ['max-snippet', 'max-image-preview', 'max-video-preview', 'unavailable_after'];
 
     /** @var array<string, bool> */
     private array $publicHosts = [];
@@ -203,8 +207,8 @@ final class SiteCrawler
 
         $contentType = $response->header('content-type');
         $contentType = $contentType !== null ? mb_substr(trim(explode(';', $contentType)[0]), 0, 100) : null;
-        $robotsHeader = $response->header('x-robots-tag') ?? '';
-        $noindex = self::headerNoindex($robotsHeader);
+        $robotsHeaders = $response->valuesOf('x-robots-tag');
+        $noindex = self::headerNoindex($robotsHeaders);
         $base = new PageResult('done', $response->status, $contentType, null, $response->durationMs, strlen($response->body), $response->truncated, noindex: $noindex);
 
         if ($response->status >= 300 && $response->status < 400) {
@@ -237,7 +241,8 @@ final class SiteCrawler
             } else {
                 $external++;
                 if ($external <= 5) {
-                    $resources[] = ['url' => $link, 'kind' => 'external'];
+                    $info = $page->externalLinkInfo[$link] ?? null;
+                    $resources[] = ['url' => $link, 'kind' => 'external', 'place' => $info['place'] ?? null, 'nofollow' => $info['nofollow'] ?? false];
                 }
             }
         }
@@ -254,7 +259,7 @@ final class SiteCrawler
             $noindex || $page->noindex,
             count($internal),
             $external,
-            discovered: $page->nofollow || self::headerNofollow($robotsHeader) ? [] : array_values(array_filter($internal, Pagination::follow(...))),
+            discovered: $page->nofollow || self::headerNofollow($robotsHeaders) ? [] : array_values(array_filter($internal, Pagination::follow(...))),
             resources: $resources,
         );
     }
@@ -350,24 +355,75 @@ final class SiteCrawler
 
     /**
      * "noindex", "none" or "googlebot: noindex" in X-Robots-Tag.
+     *
+     * @param list<string> $values every X-Robots-Tag value the response sent
      */
-    private static function headerNoindex(string $header): bool
+    private static function headerNoindex(array $values): bool
     {
-        return array_intersect(['noindex', 'none'], self::headerDirectives($header)) !== [];
-    }
-
-    private static function headerNofollow(string $header): bool
-    {
-        return array_intersect(['nofollow', 'none'], self::headerDirectives($header)) !== [];
+        return array_intersect(['noindex', 'none'], self::headerDirectives($values)) !== [];
     }
 
     /**
+     * @param list<string> $values every X-Robots-Tag value the response sent
+     */
+    private static function headerNofollow(array $values): bool
+    {
+        return array_intersect(['nofollow', 'none'], self::headerDirectives($values)) !== [];
+    }
+
+    /**
+     * The directives of every X-Robots-Tag value that apply to Googlebot: those
+     * without a user-agent prefix, and those naming Googlebot. A value scoped to
+     * another crawler ("bingbot: noindex") says nothing about Googlebot, so it
+     * must not make the page look blocked to us.
+     *
+     * @param list<string> $values
      * @return list<string>
      */
-    private static function headerDirectives(string $header): array
+    private static function headerDirectives(array $values): array
     {
-        $header = (string) preg_replace('/^\s*[a-z0-9_\-]+\s*:\s*(?=[a-z])/i', '', $header);
+        $directives = [];
+        foreach ($values as $value) {
+            foreach (self::valueDirectives($value) as $directive) {
+                $directives[] = $directive;
+            }
+        }
 
-        return HtmlPage::directives($header);
+        return $directives;
+    }
+
+    /**
+     * The directives of one X-Robots-Tag value. A user-agent prefix scopes the
+     * whole value; without one the value applies to every crawler.
+     *
+     * @return list<string>
+     */
+    private static function valueDirectives(string $value): array
+    {
+        $value = strtolower(trim($value));
+        if (preg_match('/^([a-z][a-z0-9_\-]*)\s*:\s*(.+)$/', $value, $scoped) === 1 && self::isCrawlerToken($scoped[1])) {
+            // "googlebot: noindex" applies; "bingbot: noindex" does not.
+            if (!in_array($scoped[1], self::GOOGLEBOT_TOKENS, true)) {
+                return [];
+            }
+            $value = $scoped[2];
+        }
+
+        return array_values(array_filter(preg_split('/[\s,]+/', trim($value)) ?: [], static fn(string $directive): bool => $directive !== ''));
+    }
+
+    /**
+     * Whether a robots directive's prefix names a crawler rather than a
+     * parameter of the directive itself.
+     *
+     * Any "<token>: <rest>" prefix is a crawler unless the token is one of the
+     * directives that take a value ("max-snippet:50"). Inferring crawlers from
+     * a "-bot"/"-spider" suffix is wrong: AdsBot-Google, ChatGPT-User,
+     * Claude-User, Perplexity-User and Google-Extended would all be read as
+     * unscoped, and their noindex would then be applied to Googlebot.
+     */
+    private static function isCrawlerToken(string $token): bool
+    {
+        return !in_array($token, self::VALUED_DIRECTIVES, true);
     }
 }

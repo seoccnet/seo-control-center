@@ -22,6 +22,12 @@ final readonly class InspectionRecord
         return $this->result->verdict === 'PASS' ? 'indexed' : ($this->result->verdict === 'UNKNOWN' ? 'unknown' : 'problem');
     }
 
+    /** Whether Google picked a canonical other than this URL or the one it declares. */
+    public function canonicalMismatch(): bool
+    {
+        return $this->result?->canonicalMismatch($this->url) === true;
+    }
+
     /** @return array<string, mixed> */
     public function present(string $staleBefore): array
     {

@@ -191,6 +191,27 @@ final readonly class MeasurementPlanService
         return 'A measurement plan was drafted and its baseline frozen (' . MeasurementResult::METRICS[$metric] . ', 28 days before and after). Its result appears once 28 days of data after the change are imported.';
     }
 
+    /**
+     * Freezes the baseline of the plan that was just drafted for a change, and
+     * says whether it worked (1.8.x). A deployment records its change in a
+     * request, so this never throws: a plan whose period has not ended yet, or
+     * one that is missing, simply stays unfrozen and can be frozen later.
+     */
+    public function freezeDrafted(User $user, Project $project, string $annotationId, ClientInfo $client): bool
+    {
+        $plan = $this->plans->find($project, $annotationId);
+        if ($plan === null) {
+            return false;
+        }
+        try {
+            $this->freeze($user, $project, $annotationId, $plan['version'], $client);
+        } catch (HttpException) {
+            return false;
+        }
+
+        return true;
+    }
+
     /** Freezes the period before the change as the baseline, with how complete each source is. */
     public function freeze(User $user, Project $project, string $annotationId, int $version, ClientInfo $client): void
     {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SeoControlCenter\Modules\SiteAudit;
 
+use SeoControlCenter\Domain\InternalLinks\AnchorQuality;
 use SeoControlCenter\Modules\SiteAudit\Crawler\Hreflang;
 use SeoControlCenter\Modules\SiteAudit\Crawler\Pagination;
 use SeoControlCenter\Modules\SiteAudit\Crawler\StructuredDataCheck;
@@ -21,6 +22,8 @@ final class IssueDetector
     public const int TITLE_MIN = 10;
     public const int DESCRIPTION_MAX = 160;
     public const int THIN_WORDS = 200;
+    /** Weakly anchored links in the text before the page is worth reporting (#31). */
+    public const int WEAK_ANCHORS = 3;
     /** Articles shorter than this rarely state facts that need a source (0.42.0). */
     public const int SOURCE_WORDS = 600;
     /** Pages more than this many clicks from the start page are reported as deep. */
@@ -36,9 +39,12 @@ final class IssueDetector
      * @param bool $complete the crawl found every page it could (no page limit hit); only then is an unlinked page certainly not linked
      * @param list<array{pageId: int, type: IssueType, detail: ?string}> $resourceIssues
      * @param int $sitemapLimit how many sitemap URLs the audit could take; with fewer listed, the sitemap was read in full (1.5.0); 0 = unknown
+     * @param array<int, list<string>> $nofollowLinks internal targets each page marked rel="nofollow" (#31)
+     * @param array<int, list<array{anchor: ?string, url: string}>> $anchors links in each page's running text (#31)
+     * @param list<array{host: string, pages: int}> $templateHosts hosts linked followed from a template region on many pages (#31)
      * @return array{issues: list<array{pageId: int, type: IssueType, detail: ?string}>, score: ?int, counts: array{error: int, warning: int, notice: int}}
      */
-    public static function detect(array $pages, array $inbound, bool $complete = true, array $resourceIssues = [], int $sitemapLimit = 0): array
+    public static function detect(array $pages, array $inbound, bool $complete = true, array $resourceIssues = [], int $sitemapLimit = 0, array $nofollowLinks = [], array $anchors = [], array $templateHosts = []): array
     {
         $byUrl = [];
         foreach ($pages as $page) {
@@ -53,6 +59,41 @@ final class IssueDetector
 
             return $count > 0 ? sprintf(' · linked from %d page%s', $count, $count === 1 ? '' : 's') : '';
         };
+        // Canonical targets the audit crawled, so a chain can be followed (#31).
+        $byCanonical = [];
+        foreach ($pages as $page) {
+            $byCanonical[self::urlKey($page->url)] = $page;
+        }
+        // #31: an internal rel="nofollow" withholds strength the target page was meant to get.
+        if ($nofollowLinks !== []) {
+            $byId = [];
+            foreach ($pages as $page) {
+                $byId[$page->id] = $page;
+            }
+            foreach ($nofollowLinks as $pageId => $targets) {
+                if (isset($byId[$pageId]) && $targets !== []) {
+                    $add($byId[$pageId], IssueType::InternalNofollow, self::listed(array_slice($targets, 0, 5)));
+                }
+            }
+        }
+        // #31: equity leaving the site through a followed template link. It is a
+        // site-wide finding, reported once on the first crawled page.
+        if ($templateHosts !== [] && $pages !== []) {
+            $add($pages[0], IssueType::ExternalEquityLeak, self::listed(array_map(static fn(array $h): string => $h['host'] . ' on ' . $h['pages'] . ' pages', $templateHosts)));
+        }
+        if ($anchors !== []) {
+            $byId ??= [];
+            foreach ($pages as $page) {
+                $byId[$page->id] = $page;
+            }
+            foreach ($anchors as $pageId => $links) {
+                $weak = AnchorQuality::summarize($links);
+                $count = array_sum(array_column($weak, 'count'));
+                if (isset($byId[$pageId]) && $count >= self::WEAK_ANCHORS) {
+                    $add($byId[$pageId], IssueType::WeakAnchor, sprintf('%d links: %s', $count, self::listed(array_map(static fn(array $g): string => '“' . $g['anchor'] . '” × ' . $g['count'], array_slice($weak, 0, 3)))));
+                }
+            }
+        }
 
         $titles = [];
         $descriptions = [];
@@ -116,6 +157,11 @@ final class IssueDetector
             }
             if ($page->canonical !== null && $page->canonical !== $page->url) {
                 $add($page, IssueType::CanonicalElsewhere, $page->canonical);
+                // #31: a canonical is only useful if it lands on an indexable page
+                // that does not point somewhere else again.
+                foreach (self::canonicalProblems($page, $byCanonical) as [$type, $detail]) {
+                    $add($page, $type, $detail);
+                }
                 continue;
             }
             if ($page->title === null) {
@@ -392,6 +438,59 @@ final class IssueDetector
         $more = count($items) - 3;
 
         return implode('; ', array_slice($items, 0, 3)) . ($more > 0 ? sprintf(' and %d more', $more) : '');
+    }
+
+    /**
+     * Why a canonical target does not help the page (#31). A target the audit did
+     * not crawl is not a finding: "names another address" already says so, and
+     * an uncrawled URL is unknown, not broken.
+     *
+     * @param array<string, AuditPage> $byCanonical crawled pages by URL key
+     * @return list<array{0: IssueType, 1: string}>
+     */
+    private static function canonicalProblems(AuditPage $page, array $byCanonical): array
+    {
+        $target = $page->canonical !== null ? ($byCanonical[self::urlKey($page->canonical)] ?? null) : null;
+        if ($target === null) {
+            return [];
+        }
+        if ($target->noindex) {
+            return [[IssueType::CanonicalBroken, $target->url . ' is noindex']];
+        }
+        if ($target->redirectTo !== null || ($target->statusCode !== null && $target->statusCode >= 300 && $target->statusCode < 400)) {
+            return [[IssueType::CanonicalBroken, $target->url . ' redirects to ' . ($target->redirectTo ?? 'another address')]];
+        }
+        if ($target->state !== 'done' || ($target->statusCode !== null && $target->statusCode >= 400)) {
+            return [[IssueType::CanonicalBroken, $target->url . ' answers ' . ($target->statusCode !== null ? (string) $target->statusCode : 'with an error')]];
+        }
+        if ($target->canonical === null || $target->canonical === $target->url) {
+            return [];
+        }
+        if (self::urlKey($target->canonical) === self::urlKey($page->url)) {
+            return [[IssueType::CanonicalChain, 'Points at ' . $target->url . ', which points back at this page']];
+        }
+
+        return [[IssueType::CanonicalChain, sprintf('Points at %s, which points at %s', $target->url, $target->canonical)]];
+    }
+
+    /**
+     * One page whatever the scheme, host case, "www.", default port, fragment or
+     * trailing slash. The scheme is dropped on purpose: http and https versions
+     * of an address are the same page for a canonical chain.
+     */
+    private static function urlKey(string $url): string
+    {
+        $parts = parse_url(trim($url));
+        if ($parts === false) {
+            return strtolower(trim($url));
+        }
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        $host = str_starts_with($host, 'www.') ? substr($host, 4) : $host;
+        $port = isset($parts['port']) && !in_array((int) $parts['port'], [80, 443], true) ? ':' . $parts['port'] : '';
+        $path = rtrim((string) ($parts['path'] ?? ''), '/');
+        $query = isset($parts['query']) && $parts['query'] !== '' ? '?' . $parts['query'] : '';
+
+        return $host . $port . ($path === '' ? '/' : $path) . $query;
     }
 
     /**

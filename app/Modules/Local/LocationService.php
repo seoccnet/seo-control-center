@@ -82,13 +82,17 @@ final readonly class LocationService
                 continue;
             }
             $position = null;
+            $pack = [];
             foreach ($this->provider->maps($project->workspaceId, $project->id, $branchGrid->keyword, $area, $location->language, LocalService::DEPTH) as $row) {
-                if ($row->cid === $location->cid) {
+                // The local pack's top three come free with the response the grid already reads.
+                if (count($pack) < 3 && $row->position <= 3) {
+                    $pack[] = ['cid' => $row->cid, 'title' => $row->title, 'position' => $row->position];
+                }
+                if ($position === null && $row->cid === $location->cid) {
                     $position = $row->position;
-                    break;
                 }
             }
-            $this->repository->saveGridPoint($project->id, $branchGrid->publicId, $index, $position);
+            $this->repository->saveGridPoint($project->id, $branchGrid->publicId, $index, $position, $pack);
             $this->scheduler->dispatch('grid', $project->id, $project->workspaceId, $project->publicId, $location->publicId, 1, $branchGrid->publicId);
             return;
         }

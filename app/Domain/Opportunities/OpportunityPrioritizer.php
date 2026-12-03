@@ -43,7 +43,7 @@ final class OpportunityPrioritizer
 
     public static function explanation(StoredOpportunity $row, ?StoredOpportunity $next): string
     {
-        $formula = sprintf('%d impact × %d confidence / 100 / %d effort = %.2f priority.', $row->impact, $row->confidence, $row->effort, $row->priority);
+        $formula = sprintf('%d impact × %d confidence / 100 / %.1f effort = %.2f priority.', $row->impact, $row->confidence, Opportunity::effortDivisor($row->effort), $row->priority);
         if ($next === null) {
             return $formula . ' Unblocked work precedes work with prerequisites; equal priority uses the stable UUID. Weekly selection allows up to three findings per primary type.';
         }

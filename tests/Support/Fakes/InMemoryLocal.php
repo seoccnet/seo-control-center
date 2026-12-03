@@ -68,13 +68,19 @@ final class InMemoryLocal implements LocalRepository, LocalScheduler
         return null;
     }
 
-    public function saveGridPoint(int $gridId, int $index, ?int $position): void
+    /** @param list<array{cid: ?string, title: string, position: int}> $rivals */
+    public function saveGridPoint(int $gridId, int $index, ?int $position, array $rivals = []): void
     {
         $g = $this->grids[$gridId]['grid'];
         $positions = $g->positions;
         $positions[$index] = $position;
         ksort($positions);
-        $this->grids[$gridId]['grid'] = new LocalGrid($g->keywordId, $g->checkedOn, $g->size, $g->spacing, $g->center, $positions, $g->status);
+        $saved = $g->rivals;
+        if ($rivals !== []) {
+            $saved[$index] = array_values($rivals);
+            ksort($saved);
+        }
+        $this->grids[$gridId]['grid'] = new LocalGrid($g->keywordId, $g->checkedOn, $g->size, $g->spacing, $g->center, $positions, $g->status, $saved);
     }
 
     public function finishGrid(int $gridId, string $status, ?string $error = null): void

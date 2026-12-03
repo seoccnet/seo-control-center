@@ -132,13 +132,15 @@ final class BidAndZeroClickTest extends TestCase
         self::assertSame('high', $high['level'] ?? null);
         self::assertSame(6, $high['score'] ?? null, '+2 overview, +1 snippet, +2 definition, +1 CTR far below expected');
         self::assertSame(-10, $high['adjustment'] ?? null);
+        self::assertSame(0.55, $high['compression'] ?? null, '#27: a self-answering results page compresses the click estimate.');
         self::assertSame(['serp_landscape', 'ai_overviews'], $high['sources'] ?? null);
         self::assertStringStartsWith('High (estimate): +2 Google showed an AI Overview on the latest rank check (2026-10-09)', $high['evidence'][0]['value'] ?? '');
-        self::assertStringContainsString('the click estimate is not reduced', $high['evidence'][0]['value'] ?? '');
+        self::assertStringContainsString('the click estimate is multiplied by 0.55', $high['evidence'][0]['value'] ?? '');
 
         $comparison = $model->assess($this->finding('best seo tools'));
         self::assertSame('low', $comparison['level'] ?? null, 'An overview does not settle a comparison: +2 −2.');
         self::assertSame(0, $comparison['adjustment'] ?? null);
+        self::assertSame(1.0, $comparison['compression'] ?? null, 'A comparison loses nothing to zero-click.');
 
         $unknown = $model->assess($this->finding('how to tie shoes'));
         self::assertSame('medium', $unknown['level'] ?? null);
@@ -153,6 +155,43 @@ final class BidAndZeroClickTest extends TestCase
     private function finding(string $query): Opportunity
     {
         return new Opportunity(OpportunityType::QuickWin, 'query:' . $query, '', '', [['label' => 'Query', 'value' => $query]], 40, 0, 1, estimatedClicks: 50.0);
+    }
+
+    /** #27: rankability decides how much of an estimate is realistic. */
+    public function testWinnabilityCurveAndUnknownRankability(): void
+    {
+        self::assertSame(1.0, BidModel::winnabilityOf(3, false));
+        self::assertSame(0.75, BidModel::winnabilityOf(2, false));
+        self::assertSame(0.4, BidModel::winnabilityOf(1, false));
+        self::assertSame(0.25, BidModel::winnabilityOf(0, false), 'Nothing winnable in the top 10.');
+        self::assertSame(0.15, BidModel::winnabilityOf(3, true), 'A search harder than the limit keeps a fraction whatever D says.');
+        self::assertSame(1.0, BidModel::winnabilityOf(null, false), 'An unknown D is not evidence of being unwinnable.');
+
+        $bid = (new BidModel($this->signals(position: 8, url: 'https://acme.test/collections/running-shoes', difficulty: 22, strengths: ['big.test' => 85, 'weak.test' => 14])))->assess($this->finding('running shoes'));
+        self::assertSame(1.0, $bid['winnability'] ?? null);
+        self::assertSame(3, $bid['rankability'] ?? null);
+        self::assertSame(3, $bid['format_fit'] ?? null);
+
+        $hard = (new BidModel($this->signals(position: null, url: null, difficulty: 70, strengths: ['big.test' => 85, 'weak.test' => 60])))->assess($this->finding('running shoes'));
+        self::assertSame(0.15, $hard['winnability'] ?? null);
+        self::assertTrue($hard['too_hard'] ?? null);
+
+        $mismatch = (new BidModel($this->signals(position: 8, url: 'https://acme.test/blog/running-shoes-guide', difficulty: 22)))->assess($this->finding('running shoes'));
+        self::assertSame(1, $mismatch['format_fit'] ?? null, 'The format penalty applies to this page, not to the search.');
+    }
+
+    /** #27: a winnable finding must outrank one whose clicks cannot be won. */
+    public function testDampedEstimateOutranksAWinnableOneOnlyWhenItIsWinnable(): void
+    {
+        // The same 1,000 monthly clicks: winnable at D 3 ranks above unwinnable at D 1.
+        $winnable = Opportunity::impactFromClicks(1000 * BidModel::winnabilityOf(3, false));
+        $unwinnable = Opportunity::impactFromClicks(1000 * BidModel::winnabilityOf(1, false));
+        self::assertGreaterThan(Opportunity::priorityOf($unwinnable, 80, 1), Opportunity::priorityOf($winnable, 80, 1));
+
+        // A definition query answered by the results page loses to the same clicks on a buying search.
+        $definition = Opportunity::impactFromClicks(200 * ZeroClickModel::COMPRESSION['high']);
+        $buying = Opportunity::impactFromClicks(200 * ZeroClickModel::COMPRESSION['low']);
+        self::assertGreaterThan(Opportunity::priorityOf($definition, 80, 1), Opportunity::priorityOf($buying, 80, 1));
     }
 
     /** @param array<string, int> $strengths */

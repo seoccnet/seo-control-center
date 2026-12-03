@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-$view->extend('layouts/app', ['title' => 'Analytics · ' . $project->name]);
+$view->extend('layouts/app', ['title' => 'Analytics · ' . $project->name, 'crumbs' => [['/projects', 'Projects'], ['/projects/' . $project->publicId, $project->name], [null, 'Analytics']]]);
 echo $view->partial('partials/project-header', ['project' => $project, 'active' => 'analytics']);
 $base = '/projects/' . $project->publicId . '/analytics';
 ?>
@@ -68,5 +68,9 @@ $base = '/projects/' . $project->publicId . '/analytics';
 <form class="form" method="post" action="<?= $view->e($base) ?>"><?= $view->csrfField() ?><label for="ga4-property">Numeric GA4 property ID</label><input type="text" id="ga4-property" name="property_id" value="<?= $view->e($propertyId ?? '') ?>" inputmode="numeric" maxlength="20" required><button class="button" type="submit">Link and import</button></form>
 <?php if ($propertyId !== null): ?><form class="form" method="post" action="<?= $view->e($base . '/import') ?>"><?= $view->csrfField() ?><label for="ga4-history-days">Completed days to import</label><select id="ga4-history-days" name="days"><option value="28">28 days · routine refresh</option><option value="90">90 days · recent history</option><option value="180">180 days · quarterly comparisons</option><option value="365">365 days · longer history</option></select><p class="muted small">Runs in the queue and uses Google's API quota. The 10,000 daily-row limit still applies; high-traffic properties may receive partial data.</p><button class="button button-small" type="submit">Import history</button></form><?php endif; ?></details><?php endif; ?>
 
+<?php if ($propertyId !== null): ?>
+<details class="card insight-settings"><summary>GA4 setup &amp; troubleshooting guide</summary><?= $view->partial('partials/integration-guide', ['guide' => 'ga4']) ?></details>
+<?php else: ?>
 <?= $view->partial('partials/integration-guide', ['guide' => 'ga4']) ?>
+<?php endif; ?>
 </div>

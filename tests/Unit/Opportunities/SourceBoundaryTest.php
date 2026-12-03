@@ -6,6 +6,7 @@ namespace SeoControlCenter\Tests\Unit\Opportunities;
 
 use PHPUnit\Framework\TestCase;
 use SeoControlCenter\Core\Support\FrozenClock;
+use SeoControlCenter\Domain\Opportunities\OpportunityType;
 use SeoControlCenter\Domain\SearchConsole\DailyMetrics;
 use SeoControlCenter\Domain\SearchConsole\DimensionRow;
 use SeoControlCenter\Domain\SearchConsole\Metrics;
@@ -174,6 +175,29 @@ final class SourceBoundaryTest extends TestCase
         $search->replaceDay($project, '2026-10-06', ['query' => [new DimensionRow('outside', new Metrics(900, 1000, 2))]]);
         $analyzer->analyze($project, $s->acme->id);
         self::assertSame('resolved', $repo->find($project, $id)?->status);
+    }
+
+    /**
+     * #28: the trend snapshot takes the top rows by impressions, so a
+     * high-intent long-tail query at position 8 never reached QuickWinRule or
+     * LowCtrRule. The position bands the rules ask for do reach it.
+     */
+    public function testLongTailQueryOutsideTheImpressionCapStillReachesTheRules(): void
+    {
+        $s = $this->scenario();
+        $project = $s->acmeProject->id;
+        $search = $s->container->make(InMemorySearchPerformance::class);
+        $search->upsertDailyTotals($project, [new DailyMetrics('2026-10-06', new Metrics(0, 5000, 2))]);
+        $rows = [new DimensionRow('red running shoes wide fit', new Metrics(15, 150, 8.0))];
+        for ($i = 0; $i < 500; ++$i) {
+            // Outside every position band, so only the impression cap hides the row above.
+            $rows[] = new DimensionRow('head term ' . $i, new Metrics(50, 20000, 30.0));
+        }
+        $search->replaceDay($project, '2026-10-06', ['query' => $rows]);
+        $s->container->make(OpportunityAnalyzer::class)->analyze($project, $s->acme->id);
+
+        $subjects = array_map(static fn(object $row): string => $row->subject, $s->container->make(InMemoryOpportunities::class)->list($project, 'open', OpportunityType::QuickWin, 100, 0));
+        self::assertContains('query:red running shoes wide fit', $subjects, '501 rows by impressions leaves it out of the snapshot; the position band keeps it.');
     }
 
     public function testCtrCalibrationUsesNonGenericProjectNameAsBrandEvidence(): void

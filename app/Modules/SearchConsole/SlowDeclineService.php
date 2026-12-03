@@ -45,7 +45,32 @@ final readonly class SlowDeclineService
      */
     public function report(Project $project): array
     {
-        $span = $this->search->dataSpan($project->id);
+        return $this->build($project->id);
+    }
+
+    /**
+     * The same report from a project id, for work that runs outside a person's
+     * request, such as the opportunity analysis (#29).
+     *
+     * @return array{
+     *     searchData: bool, enoughData: bool, periods: list<DateRange>, checked: int, lostClicks: int, counts: array<string, int>,
+     *     rows: list<array{url: string, clicks: list<int>, drop: float, lost: int, cause: string, positionBefore: float, positionNow: float, impressionsBefore: int, impressionsNow: int}>
+     * }
+     */
+    public function reportFor(int $projectId): array
+    {
+        return $this->build($projectId);
+    }
+
+    /**
+     * @return array{
+     *     searchData: bool, enoughData: bool, periods: list<DateRange>, checked: int, lostClicks: int, counts: array<string, int>,
+     *     rows: list<array{url: string, clicks: list<int>, drop: float, lost: int, cause: string, positionBefore: float, positionNow: float, impressionsBefore: int, impressionsNow: int}>
+     * }
+     */
+    private function build(int $projectId): array
+    {
+        $span = $this->search->dataSpan($projectId);
         $counts = [self::RANKINGS => 0, self::DEMAND => 0, self::CTR => 0];
         $result = ['searchData' => $span !== null, 'enoughData' => false, 'periods' => [], 'checked' => 0, 'lostClicks' => 0, 'counts' => $counts, 'rows' => []];
         if ($span === null) {
@@ -64,7 +89,7 @@ final readonly class SlowDeclineService
         $result['enoughData'] = true;
 
         $rows = [];
-        $read = $this->search->periods($project->id, PerformanceDimension::Page, $periods, self::READ);
+        $read = $this->search->periods($projectId, PerformanceDimension::Page, $periods, self::READ);
         foreach ($read as $row) {
             $clicks = array_map(static fn($m): int => $m->clicks, $row['periods']);
             if ($clicks[0] < self::MIN_CLICKS) {

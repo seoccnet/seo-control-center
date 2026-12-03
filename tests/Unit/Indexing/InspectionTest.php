@@ -63,6 +63,25 @@ final class InspectionTest extends TestCase
         self::assertFalse($old->canonicalMismatch(), 'A trailing slash is not a different canonical.');
         self::assertFalse($old->richResultErrors());
         self::assertSame([], $old->richItems);
-        self::assertFalse(Inspection::fromArray(['verdict' => 'PASS', 'googleCanonical' => 'https://shop.test/a'])->canonicalMismatch(), 'No declared canonical is no mismatch.');
+    }
+
+    public function testCanonicalMismatchCoversPagesThatDeclareNothing(): void
+    {
+        // #19: Google canonicalised the page elsewhere although the page declares none.
+        $undeclared = Inspection::fromArray(['verdict' => 'PASS', 'googleCanonical' => 'https://shop.test/other']);
+        self::assertTrue($undeclared->canonicalMismatch('https://shop.test/a'));
+        self::assertFalse($undeclared->canonicalMismatch('https://shop.test/other'), 'Google agreeing with the inspected URL is no mismatch.');
+        self::assertFalse($undeclared->canonicalMismatch('https://shop.test/other/'), 'A trailing slash is the same address.');
+        self::assertFalse($undeclared->canonicalMismatch(), 'Without the inspected URL there is nothing to compare.');
+
+        // A declared canonical is compared with Google's, never with the inspected URL.
+        $declared = Inspection::fromArray(['verdict' => 'PASS', 'googleCanonical' => 'https://shop.test/other', 'userCanonical' => 'https://shop.test/declared']);
+        self::assertTrue($declared->canonicalMismatch('https://shop.test/declared'), 'Google overrides a declared canonical.');
+        self::assertTrue($declared->canonicalMismatch('https://shop.test/other'), 'The inspected URL never replaces a declared canonical.');
+
+        self::assertFalse(
+            Inspection::fromArray(['verdict' => 'PASS', 'googleCanonical' => ''])->canonicalMismatch('https://shop.test/a'),
+            'No Google canonical is no mismatch.',
+        );
     }
 }

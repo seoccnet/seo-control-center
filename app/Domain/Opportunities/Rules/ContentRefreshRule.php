@@ -32,10 +32,73 @@ final class ContentRefreshRule implements OpportunityRule
 
     public function requires(?Opportunity $opportunity = null): array
     {
-        return ['search_console', 'page_dates'];
+        // A page that is decaying quarter after quarter is found in Search
+        // Console alone; the sitemap date is what the ageing check adds.
+        $declining = array_any($opportunity->evidence ?? [], static fn(array $item): bool => $item['label'] === 'Slow decline');
+
+        return $declining ? ['search_console'] : ['search_console', 'page_dates'];
     }
 
     public function evaluate(ProjectSignals $signals): array
+    {
+        $found = self::declining($signals) + self::ageing($signals);
+        uasort($found, static fn(array $a, array $b): int => $b[0] <=> $a[0]);
+
+        return array_column(array_slice(array_values($found), 0, self::LIMIT), 1);
+    }
+
+    /**
+     * Pages whose clicks fell in each of the last four quarters (SlowDecline,
+     * #29). This is the decline a sitemap date cannot show, so it counts
+     * wherever the page lives: a root-level landing page decays like an article.
+     *
+     * @return array<string, array{0: int, 1: Opportunity}> keyed by URL, so an
+     *         ageing finding for the same page does not duplicate it
+     */
+    private static function declining(ProjectSignals $signals): array
+    {
+        $found = [];
+        foreach ($signals->slowDecline as $row) {
+            $now = $row['clicks'] === [] ? 0 : (int) $row['clicks'][array_key_last($row['clicks'])];
+            if ($now <= 0) {
+                continue;
+            }
+            $cause = match ($row['cause']) {
+                'rankings' => 'it lost positions',
+                'demand' => 'fewer searchers look for it',
+                'ctr' => 'searchers click it less often',
+                default => 'its clicks fell',
+            };
+            $found[$row['url']] = [$now, new Opportunity(
+                OpportunityType::ContentRefresh,
+                'page:' . $row['url'],
+                sprintf('%s lost about %s clicks a quarter for a year', Format::path($row['url']), Format::int($row['lost'])),
+                sprintf(
+                    'Clicks fell in each of the last four quarters, and the pattern says %s. That is a slow decay, not a one-off drop: refresh the facts and figures, add what current top results cover, and keep what still ranks. Repeating the same content with a new date is unlikely to help. Measure it against similar pages you leave unchanged.',
+                    $cause,
+                ),
+                [
+                    ['label' => 'Page', 'value' => $row['url']],
+                    ['label' => 'Slow decline', 'value' => sprintf('Clicks per quarter: %s. Lost about %s clicks a quarter (%.0f %%).', implode(' → ', array_map(static fn(int $c): string => Format::int($c), $row['clicks'])), Format::int($row['lost']), $row['drop'] * 100)],
+                    ['label' => 'Apparent cause', 'value' => ucfirst($cause) . sprintf(' (position %.1f → %.1f, impressions %s → %s)', $row['positionBefore'], $row['positionNow'], Format::int($row['impressionsBefore']), Format::int($row['impressionsNow']))],
+                    ['label' => 'Estimate', 'value' => 'No click gain is estimated; the clicks the page still earns are what the refresh protects.'],
+                ],
+                Opportunity::impactFromClicks((float) $now),
+                0,
+                Opportunity::EFFORT_MEDIUM,
+            )];
+        }
+
+        return $found;
+    }
+
+    /**
+     * Articles whose sitemap date is over a year old, when the page still earns
+     * demand.
+     *
+     * @return array<string, array{0: int, 1: Opportunity}>
+     */
+    private static function ageing(ProjectSignals $signals): array
     {
         if ($signals->pageUpdates === [] || $signals->analysisDate === null) {
             return [];
@@ -49,7 +112,7 @@ final class ContentRefreshRule implements OpportunityRule
                 continue;
             }
             $age = (int) (new \DateTimeImmutable($updated))->diff(new \DateTimeImmutable($signals->analysisDate))->days;
-            $found[] = [$m->impressions, new Opportunity(
+            $found[$row->key] = [$m->clicks, new Opportunity(
                 OpportunityType::ContentRefresh,
                 'page:' . $row->key,
                 sprintf('%s was last updated %s ago and still gets %s impressions', Format::path($row->key), self::age($age), Format::int($m->impressions)),
@@ -67,9 +130,8 @@ final class ContentRefreshRule implements OpportunityRule
                 Opportunity::EFFORT_MEDIUM,
             )];
         }
-        usort($found, static fn(array $a, array $b): int => $b[0] <=> $a[0]);
 
-        return array_column(array_slice($found, 0, self::LIMIT), 1);
+        return $found;
     }
 
     public static function article(string $url): bool

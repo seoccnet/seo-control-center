@@ -6,6 +6,7 @@ namespace SeoControlCenter\Tests\Http;
 
 use PHPUnit\Framework\TestCase;
 use SeoControlCenter\Core\Support\Clock;
+use SeoControlCenter\Domain\Comparison\Analysis;
 use SeoControlCenter\Domain\Keywords\KeywordLocale;
 use SeoControlCenter\Domain\Keywords\KeywordRepository;
 use SeoControlCenter\Domain\SearchConsole\Metrics;
@@ -15,6 +16,7 @@ use SeoControlCenter\Modules\ContentBriefs\BriefRepository;
 use SeoControlCenter\Modules\ContentBriefs\BriefService;
 use SeoControlCenter\Modules\Pages\PageQuery;
 use SeoControlCenter\Modules\Pages\PageSummary;
+use SeoControlCenter\Tests\Support\Fakes\InMemoryAnalyses;
 use SeoControlCenter\Tests\Support\Fakes\InMemoryPages;
 use SeoControlCenter\Tests\Support\Scenario;
 
@@ -203,5 +205,47 @@ final class ContentBriefsHttpTest extends TestCase
         self::assertLessThanOrEqual(30000, strlen(implode('', $bounded)));
         self::assertLessThanOrEqual(85, count($bounded));
         self::assertStringContainsString('limit', $bounded[array_key_last($bounded)]);
+    }
+
+    /** #30: a finished "Why they outrank you" run fills the brief instead of generic boilerplate. */
+    public function testAFinishedComparisonFillsTheOutlineAndLinks(): void
+    {
+        $s = new Scenario(clock: new \SeoControlCenter\Core\Support\FrozenClock(new \DateTimeImmutable('2026-11-16 08:00:00')));
+        $analyses = $s->container->get(InMemoryAnalyses::class);
+        self::assertInstanceOf(InMemoryAnalyses::class, $analyses);
+        $own = 'https://shop.acme.test/shoes';
+        $id = $analyses->queue($s->acmeProject, 'cluster-running', 'Running shoes', 'running shoes', ['running shoes'], 900.0, Analysis::STORED, 2276, 'en', $s->owner->id, '2026-11-01 10:00:00');
+        $analyses->complete($id, [
+            ['position' => 1, 'url' => 'https://rival.test/running', 'domain' => 'rival.test', 'title' => 'Running shoes', 'type' => 'category', 'confidence' => 'high', 'signals' => [], 'own' => false, 'fetched' => true],
+            ['position' => 8, 'url' => $own, 'domain' => 'shop.acme.test', 'title' => 'Shoes', 'type' => 'category', 'confidence' => 'high', 'signals' => [], 'own' => true, 'fetched' => true],
+        ], $own, 8, [
+            'https://rival.test/running' => ['url' => 'https://rival.test/running', 'state' => 'ok', 'questions' => ['How do I size running shoes?'], 'schemaTypes' => ['FAQPage', 'Product'], 'wordCount' => 1800],
+            $own => ['url' => $own, 'state' => 'ok', 'questions' => [], 'schemaTypes' => ['Product'], 'wordCount' => 700],
+        ], [
+            'coverage' => [
+                ['topic' => 'How to size running shoes', 'competitors' => ['https://rival.test/running'], 'own' => false],
+                ['topic' => 'Returns', 'competitors' => ['https://rival.test/running'], 'own' => true],
+            ],
+            'diagnosis' => ['bottleneck' => 'content'],
+            'links' => ['links' => [['source' => 'https://shop.acme.test/blog/guide', 'target' => $own, 'anchors' => ['running shoes'], 'placement' => 'In the section “Sizing”.', 'reason' => 'Guide to seller.', 'kind' => 'support_to_money', 'impressions' => 10]]],
+        ], null, '2026-11-01 11:00:00');
+
+        $brief = $s->container->make(BriefBuilder::class)->build($s->acmeProject, 'running shoes');
+        $input = $brief['input'];
+
+        self::assertStringContainsString('H2: How to size running shoes', $input['outline'], 'The subtopic competitors share and the page misses heads a section.');
+        self::assertStringNotContainsString('H2: Returns', $input['outline'], 'A subtopic the page already covers is not added.');
+        self::assertStringNotContainsString('H2: Main answer / offering', $input['outline'], 'The boilerplate outline is replaced.');
+        self::assertStringContainsString('Answer the question searchers ask: How do I size running shoes?', $input['topics']);
+        self::assertStringContainsString('Cover the subtopic competitors share: How to size running shoes', $input['topics']);
+        self::assertStringContainsString('From https://shop.acme.test/blog/guide to ' . $own, $input['internal_links']);
+        self::assertStringContainsString('Length of the read competing pages: 700 to 1,800 words (median 1,800)', $input['notes']);
+        self::assertStringContainsString('Structured data competing pages publish and this page does not: FAQPage', $input['notes']);
+        self::assertStringContainsString('Recorded bottleneck: content', $input['notes']);
+        self::assertContains('Comparison analysis “Running shoes” of 2026-11-01: 1 subtopic competitors share and this page misses, 1 question searchers ask, 2 competing pages read.', $brief['evidence']);
+
+        // Without an analysis the boilerplate outline stays, so the feature degrades to the old brief.
+        $plain = $s->container->make(BriefBuilder::class)->build($s->acmeProject, 'untouched topic');
+        self::assertStringContainsString('H2: Main answer / offering', $plain['input']['outline']);
     }
 }

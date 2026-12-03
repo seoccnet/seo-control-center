@@ -240,8 +240,10 @@ final readonly class ChangeBundleService
 
     /**
      * A bundle started from an opportunity gets a measurement plan on its recorded change (0.41.0):
-     * the opportunity's metric, the page and its query, 28 days on each side. A plan that cannot be
-     * saved never blocks the deployment record; the bundle's history says why.
+     * the opportunity's metric, the page and its query, 28 days on each side, with its baseline
+     * frozen at once (1.8.x) as MeasurementPlanService::draft() does, so the deployment can show a
+     * result. A plan that cannot be saved or frozen never blocks the deployment record; the
+     * bundle's history says what happened.
      *
      * @param Bundle $bundle
      */
@@ -255,10 +257,15 @@ final readonly class ChangeBundleService
         $query = is_string($source['query'] ?? null) && !in_array($metric, \SeoControlCenter\Domain\Measurement\MeasurementResult::ANALYTICS, true) ? $source['query'] : '';
         try {
             $this->plans->save($user, $project, $annotationId, ['objective' => is_string($source['objective'] ?? null) && mb_strlen($source['objective']) >= 3 ? $source['objective'] : $bundle['title'], 'metric' => $metric, 'days' => (string) (is_int($source['days'] ?? null) ? $source['days'] : 28), 'target_pages' => $bundle['url'], 'target_queries' => $query, 'control_pages' => '', 'review_dates' => '', 'version' => '0'], $client);
-            $this->bundles->addEvent($project, $id, 'plan_drafted', 'Measurement plan drafted on the recorded change (' . (\SeoControlCenter\Domain\Measurement\MeasurementResult::METRICS[$metric] ?? $metric) . '). Add control pages and freeze its baseline there.', $user->id, $this->now());
         } catch (HttpException $e) {
             $this->bundles->addEvent($project, $id, 'plan_skipped', 'No measurement plan drafted: ' . $e->getMessage(), $user->id, $this->now());
+
+            return;
         }
+        $frozen = $this->plans->freezeDrafted($user, $project, $annotationId, $client);
+        $this->bundles->addEvent($project, $id, 'plan_drafted', 'Measurement plan drafted on the recorded change (' . (\SeoControlCenter\Domain\Measurement\MeasurementResult::METRICS[$metric] ?? $metric) . ')' . ($frozen
+            ? ' and its baseline frozen. Its result appears once the days after the change are imported.'
+            : '. Freeze its baseline on the change timeline to make it measurable.'), $user->id, $this->now());
     }
 
     /**

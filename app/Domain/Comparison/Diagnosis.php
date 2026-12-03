@@ -11,9 +11,10 @@ use SeoControlCenter\Domain\Opportunities\SerpFormat;
  * fixed rules over the fetched structure; the format is decided before the
  * content. The main bottleneck is the first that applies of technical
  * (own page unreadable), format (wrong page type for a dominant format),
- * content (missing subtopics or much less depth than same-type pages) and
- * freshness (competitors updated recently, the page not in a year). Links
- * and authority are not measured here, so "unclear" says so. Actions never
+ * content (missing subtopics or much less depth than same-type pages),
+ * freshness (competitors updated recently, the page not in a year) and
+ * authority (stored domain strength of the competing domains well above
+ * ours). Links are still not measured, so "unclear" says so. Actions never
  * turn a page into another type, cite only fetched competitor URLs and
  * are at most seven.
  */
@@ -22,6 +23,8 @@ final class Diagnosis
     public const int MAX_ACTIONS = 7;
     public const int MIN_GAPS = 3;
     public const float DEPTH_RATIO = 1.8;
+    /** Points of stored domain strength that make the gap worth naming. */
+    public const int MIN_AUTHORITY_GAP = 15;
 
     /**
      * @param array{verdict: string, types: list<string>, shares: array<string, float>, explanation: string} $format
@@ -29,9 +32,11 @@ final class Diagnosis
      * @param list<array{url: string, position: int, type: string, page: PageStructure}> $competitors fetched or attempted results
      * @param list<array{topic: string, competitors: list<string>, own: bool}> $coverage
      * @param list<string> $keywords the topic's searches, main search first
+     * @param array{own_strength?: ?int, own_domains?: ?int, competitor_strengths?: array<string, int>} $authority
+     *        stored domain strength (0-100) of the site and the competing domains, and the site's stored referring-domain count
      * @return array{bottleneck: string, reasons: list<string>, confidence: string, actions: list<array{type: string, title: string, what: string, evidence: list<string>, effort: string, weight: float}>}
      */
-    public static function diagnose(array $format, ?string $ownUrl, ?PageStructure $own, ?array $ownType, array $competitors, array $coverage, array $keywords, string $today): array
+    public static function diagnose(array $format, ?string $ownUrl, ?PageStructure $own, ?array $ownType, array $competitors, array $coverage, array $keywords, string $today, array $authority = []): array
     {
         $readable = array_values(array_filter($competitors, static fn(array $c): bool => $c['page']->readable()));
         $sameType = $ownType === null ? [] : array_values(array_filter($readable, static fn(array $c): bool => $c['type'] === $ownType['type']));
@@ -109,8 +114,31 @@ final class Diagnosis
                 $actions[] = self::action('title_meta', 'Name the search in the title', sprintf('%d of the competing pages name “%s” in their title; yours does not. Rewrite the title and description around it without stuffing.', count($titled), $main), array_column(array_values($titled), 'url'), 'low', 0.3);
             }
         }
+        // #30: a content gap and an authority gap are different problems with
+        // different fixes, so the stored domain strength is named when it is the
+        // one that explains the difference.
+        $ownStrength = $authority['own_strength'] ?? null;
+        $theirStrengths = is_array($authority['competitor_strengths'] ?? null) ? array_values($authority['competitor_strengths']) : [];
+        $theirStrength = $theirStrengths === [] ? null : self::median($theirStrengths);
+        $ownDomains = $authority['own_domains'] ?? null;
+        if ($ownStrength !== null && $theirStrength !== null && $theirStrength - $ownStrength >= self::MIN_AUTHORITY_GAP) {
+            $bottleneck ??= 'authority';
+            $reasons[] = sprintf(
+                'The competing domains are stronger: median domain strength %d/100 against yours at %d/100%s.',
+                $theirStrength,
+                $ownStrength,
+                $ownDomains !== null ? sprintf('; your stored profile has %s referring domains', number_format($ownDomains)) : '',
+            );
+            $actions[] = self::action('build_authority', 'Close the authority gap', sprintf(
+                'Even a complete page has to beat stronger domains here (median %d/100 against %d/100). Earn links to this topic\'s page with something worth citing — data, a tool, a definitive guide — and give it time. More sections will not close this on their own.',
+                $theirStrength,
+                $ownStrength,
+            ), array_slice(array_keys(is_array($authority['competitor_strengths'] ?? null) ? $authority['competitor_strengths'] : []), 0, 5), 'high', 0.6);
+        }
         if ($bottleneck === null) {
-            $reasons[] = 'Format, coverage, depth and freshness match the competing pages. The difference is likely links or domain authority, which this analysis does not measure; check Backlinks.';
+            $reasons[] = $ownStrength !== null && $theirStrength !== null
+                ? 'Format, coverage, depth, freshness and stored domain strength all match the competing pages. What is left is links to this page rather than the domain; check Backlinks.'
+                : 'Format, coverage, depth and freshness match the competing pages. Domain strength is not stored for these domains and links are not measured here; check Backlinks.';
         }
         usort($actions, static fn(array $a, array $b): int => $b['weight'] <=> $a['weight']);
 

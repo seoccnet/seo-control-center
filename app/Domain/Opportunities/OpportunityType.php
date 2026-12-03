@@ -24,6 +24,8 @@ enum OpportunityType: string
     case FormatMismatch = 'format_mismatch';
     case ToolIdea = 'tool_idea';
     case ContentRefresh = 'content_refresh';
+    case EmergingQuery = 'emerging_query';
+    case SerpChange = 'serp_change';
 
     public function label(): string
     {
@@ -46,6 +48,8 @@ enum OpportunityType: string
             self::FormatMismatch => 'Format mismatch',
             self::ToolIdea => 'Free tool idea',
             self::ContentRefresh => 'Refresh aging content',
+            self::EmergingQuery => 'New search worth owning',
+            self::SerpChange => 'Results page changed',
         };
     }
 }

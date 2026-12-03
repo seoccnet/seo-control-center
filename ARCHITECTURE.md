@@ -227,7 +227,7 @@ Overview, SearchConsole, Bing, Rankings and Pages receive the service through ex
 | Competitor gap | competitor on page one and ≥ 10 places ahead (ADR-025) | 65 | high if you do not rank, else medium |
 | Content gap | query with ≥ 100 impressions at average position > 20 | 50 | high |
 
-Impact is the estimated monthly clicks at stake, on a log scale: `25 × log10(1 + clicks)`, capped at 100. The expected CTR comes from the same curve as visibility (`Domain\Rankings\Visibility`). Priority is `impact × confidence / 100 / effort`. The thresholds are constants on each rule class. Change them together with the tests and this table.
+Impact is the estimated monthly clicks at stake, on a log scale: `25 × log10(1 + clicks)`, capped at 100. The expected CTR comes from the same curve as visibility (`Domain\Rankings\Visibility`). Rankability and zero-click risk damp the click estimate before it reaches that formula (ADR-034 amendment), so an unwinnable search or a self-answering results page cannot rank on a big estimate alone. Priority is `impact × confidence / 100 / effort divisor`, with divisors 1.0 / 1.5 / 2.2 for low, medium and high effort. The thresholds are constants on each rule class. Change them together with the tests and this table.
 
 ## Brand-name AI mentions (Unreleased)
 

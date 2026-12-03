@@ -41,10 +41,11 @@ final class CrawlerVerificationTest extends TestCase
         $http->on('GET', 'https://www.bing.com/', static fn(): HttpResponse => new HttpResponse(503, ''));
 
         $ranges = (new PublishedCrawlerRanges($http, $clock, new MemoryLogger(), $dir))->ranges();
-        self::assertSame(['googlebot'], array_keys($ranges), 'Bing could not be read, so Bingbot stays unverified.');
+        self::assertSame(['googlebot'], array_keys($ranges), 'The other crawlers could not be read, so they stay unverified.');
         self::assertTrue($ranges['googlebot']->contains('66.249.66.1'));
         self::assertTrue($ranges['googlebot']->contains('66.249.90.7'));
-        self::assertCount(3, $http->requests);
+        self::assertCount(2, $http->requestsTo('https://developers.google.com/'));
+        self::assertCount(1, $http->requestsTo('https://www.bing.com/'));
 
         // A second source within a day reads the cache; Google is down but the cache still answers.
         $offline = new FakeHttpClient();
@@ -52,6 +53,34 @@ final class CrawlerVerificationTest extends TestCase
         $cached = (new PublishedCrawlerRanges($offline, $clock, new MemoryLogger(), $dir))->ranges();
         self::assertSame(['googlebot'], array_keys($cached));
         self::assertSame([], $offline->requestsTo('https://developers.google.com/'), 'Fresh cache: Google is not asked again.');
+
+        foreach (glob($dir . '/*') ?: [] as $file) {
+            unlink($file);
+        }
+        rmdir($dir);
+    }
+
+    /** #24: OpenAI and Apple publish separate range files per agent. */
+    public function testVerifiesOpenAiAndAppleCrawlers(): void
+    {
+        $dir = sys_get_temp_dir() . '/scc-ranges-' . bin2hex(random_bytes(6));
+        $clock = new FrozenClock(new \DateTimeImmutable('2026-11-16 10:00:00'));
+        $http = new FakeHttpClient();
+        $file = static fn(string $prefix): \Closure => static fn(): HttpResponse => new HttpResponse(200, '{"prefixes":[{"ipv4Prefix":"' . $prefix . '"}]}');
+        $http->on('GET', 'https://openai.com/gptbot.json', $file('4.151.119.48/28'));
+        $http->on('GET', 'https://openai.com/searchbot.json', $file('52.173.221.16/28'));
+        $http->on('GET', 'https://openai.com/chatgpt-user.json', $file('104.208.184.192/28'));
+        $http->on('GET', 'https://search.developer.apple.com/applebot.json', $file('17.166.20.0/22'));
+
+        $ranges = (new PublishedCrawlerRanges($http, $clock, new MemoryLogger(), $dir))->ranges();
+        self::assertSame(['gptbot', 'openai', 'applebot'], array_keys($ranges), 'Google and Bing were not answered here.');
+
+        self::assertTrue($ranges['gptbot']->contains('4.151.119.50'), 'GPTBot has its own file.');
+        self::assertFalse($ranges['gptbot']->contains('52.173.221.17'), 'A search crawler address is not a training crawler address.');
+        self::assertTrue($ranges['openai']->contains('52.173.221.17'), 'OAI-SearchBot and ChatGPT-User share one group.');
+        self::assertTrue($ranges['openai']->contains('104.208.184.194'));
+        self::assertTrue($ranges['applebot']->contains('17.166.21.9'));
+        self::assertFalse($ranges['applebot']->contains('17.166.24.1'));
 
         foreach (glob($dir . '/*') ?: [] as $file) {
             unlink($file);

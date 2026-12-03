@@ -36,7 +36,7 @@ final class InMemoryOverlapReviews implements OverlapReviewRepository
 
     public function pageTexts(int $projectId, int $limit): array
     {
-        return ['audit_at' => isset($this->pages[$projectId]) ? '2026-10-20 10:00:00' : null, 'pages' => array_slice($this->pages[$projectId] ?? [], 0, $limit)];
+        return ['audit_at' => isset($this->pages[$projectId]) ? $this->clock->now()->format('Y-m-d H:i:s') : null, 'pages' => array_slice($this->pages[$projectId] ?? [], 0, $limit)];
     }
 
     /** @var array<int, list<string>> product page addresses per project */

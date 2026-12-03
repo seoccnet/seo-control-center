@@ -86,4 +86,25 @@ final class CompetitorWatchHttpTest extends TestCase
         self::assertSame([], CompetitorWatchService::matches('https://x.test/', $keywords));
         self::assertSame([], CompetitorWatchService::matches('https://x.test/a-b', $keywords), 'Keywords of short words only never match.');
     }
+
+    /** #29: a rival's editorial URL must match the keyword it is really about. */
+    public function testPartialSlugMatchesTheKeywordItCovers(): void
+    {
+        $keywords = ['red running shoes', 'trail running shoes', 'water butt'];
+
+        // Two of three words: the old all-words rule missed this launch entirely.
+        self::assertSame(['red running shoes'], CompetitorWatchService::matches('https://rival.test/blog/best-red-shoes-2026', $keywords));
+        self::assertSame(['red running shoes', 'trail running shoes'], CompetitorWatchService::matches('https://rival.test/running-shoes-red', $keywords), 'Two of three words in any order.');
+        self::assertSame([], CompetitorWatchService::matches('https://rival.test/blog/shoes-of-the-year', $keywords), 'One word of three is below half.');
+        self::assertSame([], CompetitorWatchService::matches('https://rival.test/blue-shoes-sale', $keywords), 'A two-word keyword never matches on one generic word.');
+        self::assertSame(['water butt'], CompetitorWatchService::matches('https://rival.test/water-butt-cover', $keywords), 'A two-word keyword matches on both words.');
+
+        // Best matches first (equal here, so the caller's order), never more than three.
+        self::assertSame(
+            ['red running shoes', 'trail running shoes'],
+            CompetitorWatchService::matches('https://rival.test/trail-running-shoes-and-red-running-shoes', $keywords),
+        );
+        $many = ['red shoes', 'red sandals', 'red boots', 'red hats'];
+        self::assertCount(3, CompetitorWatchService::matches('https://rival.test/red-shoes-sandals-boots-hats', $many), 'At most three are returned.');
+    }
 }

@@ -56,7 +56,7 @@ final readonly class IndexingService
         $rows = array_values(array_filter($all, static fn(InspectionRecord $r): bool => ($search === '' || mb_stripos($r->url, $search) !== false) && ($filter === '' || match ($filter) {
             'watched' => $r->watched,
             'stale' => $r->checkedAt !== null && $r->checkedAt < $before,
-            'canonical' => $r->result?->canonicalMismatch() === true,
+            'canonical' => $r->canonicalMismatch(),
             'rich' => $r->result?->richResultErrors() === true,
             default => $r->status($before) === $filter,
         })));

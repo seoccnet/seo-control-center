@@ -66,6 +66,8 @@ final class PlaybookLibrary
             $key === 'ranking_decline' => self::rankingDecline($q, $p),
             $key === 'traffic_decline' => self::trafficDecline($p),
             $key === 'content_refresh' => self::contentRefresh($q, $p, self::value($evidence, ['Last updated'])),
+            $key === 'emerging_query' => self::emergingQuery($q, $p),
+            $key === 'serp_change' => self::serpChange($q, $p),
             $key === 'content_gap' => self::contentGap($q),
             $key === 'keyword_gap' => self::keywordGap($q),
             $key === 'competitor_gap' => self::competitorGap($q, $p),
@@ -118,6 +120,8 @@ final class PlaybookLibrary
             OpportunityType::RankingDecline => 'ranking_decline',
             OpportunityType::TrafficDecline => str_starts_with($subject, 'surface:') ? 'traffic_decline:surface' : 'traffic_decline',
             OpportunityType::ContentRefresh => 'content_refresh',
+            OpportunityType::EmergingQuery => 'emerging_query',
+            OpportunityType::SerpChange => 'serp_change',
             OpportunityType::ContentGap => 'content_gap',
             OpportunityType::KeywordGap => 'keyword_gap',
             OpportunityType::CompetitorGap => 'competitor_gap',
@@ -224,6 +228,65 @@ final class PlaybookLibrary
             'revert' => ['If clicks and impressions fall clearly below the comparison set over the following 28 days, restore the previous version and review what was removed.'],
             'cautions' => ['Do not only change the date: a new date without a real update is not a refresh.'],
             'also' => ['Add a short summary of what changed near the top for returning readers.'],
+        ];
+    }
+
+    /**
+     * A query that did not exist a year ago and already earns impressions (#29).
+     * Early presence on a new search is worth more than the same position won
+     * later, because the results page is not settled yet.
+     *
+     * @return array<string, mixed>
+     */
+    private static function emergingQuery(string $q, string $p): array
+    {
+        return [
+            'title' => 'Own a new search while its results are still forming',
+            'goal' => 'Get ' . $p . ' to answer ' . $q . ' properly, before the results page settles on other pages.',
+            'applies' => ['This search had no impressions a year ago and now earns them. Searches like this are usually still being served by pages that only partly match them.'],
+            'before' => [
+                'Read the current top results for ' . $q . ': note the page types, the subtopics they cover and what none of them covers well.',
+                'Note where the site already appears for ' . $q . ' (position, impressions, clicks) over the last 28 days.',
+            ],
+            'change' => [
+                'Decide which page should own the search: an existing page that nearly answers it, or a new one if nothing does.',
+                'Answer the question the search asks in the first screen, then cover the subtopics the top results share.',
+                'Link to it from the pages a searcher would come from, with wording that matches the search.',
+            ],
+            'keep' => ['Keep the page URL stable and do not split the search over several pages.'],
+            'measure' => [self::MEASURE_WINDOW, 'Watch the search’s impressions, position and clicks, and whether the pages that ranked above it change.'],
+            'revert' => ['If the page earns no impressions for the search after 28 days, review whether the intent was answered at all before changing it again.'],
+            'cautions' => ['A new search can also be a seasonal spike or a competitor’s campaign; check that the demand lasts more than a few weeks before building a page for it.'],
+            'also' => ['Tracking the search keeps its history, so a later drop is visible.'],
+        ];
+    }
+
+    /**
+     * The results page for a tracked search changed shape, or a competitor moved
+     * above the site (#29). Both are reasons to look before the next change.
+     *
+     * @return array<string, mixed>
+     */
+    private static function serpChange(string $q, string $p): array
+    {
+        return [
+            'title' => 'Respond to a changed results page',
+            'goal' => 'Keep ' . $p . ' competitive for ' . $q . ' now that the results page has changed.',
+            'applies' => ['A stored rank check found a new results-page shape, or a tracked competitor moved above the site, for ' . $q . '. Google changed what it shows, or a competitor took a place the site used to hold.'],
+            'before' => [
+                'Open the results page for ' . $q . ' yourself and note what changed: the features shown, the page types ranking, and who now sits above the site.',
+                'Note the site’s position, impressions and clicks for the search over the last 28 days, so the change can be measured rather than assumed.',
+            ],
+            'change' => [
+                'If the page type changed, decide whether the current page can still win or whether the search now expects a different format.',
+                'If a competitor moved above, read their page and list what it answers that the site’s page does not.',
+                'Change one thing at a time so the next check can say which change mattered.',
+            ],
+            'keep' => ['Keep the URL and anything that already ranks: this is a response to a change, not a rebuild.'],
+            'measure' => [self::MEASURE_WINDOW, 'Watch the position, impressions and clicks for the search, and whether the results page changes again.'],
+            'revert' => ['If the position does not recover and the results page settles back to its previous shape, the change was not needed; restore it.'],
+            'cautions' => ['A results-page change is often a test Google rolls back; check that it persists over several checks before rebuilding a page around it.'],
+            'also' => ['Volatility on the same day means most keywords moved at once, which points at Google rather than at this page.'],
         ];
     }
 

@@ -52,7 +52,7 @@ export function summarize(days, forecasts, count) {
     }
     return parts.length ? `In ${count} days, if recent patterns continue: ${parts.join(', ')}. Compared with the average of the last 7 recorded days; a projection, not a promise.` : '';
 }
-const format = (metric, value) => value == null ? '—' : new Intl.NumberFormat(undefined, { maximumFractionDigits: metric.digits }).format(value) + (metric.suffix ?? '');
+const format = (metric, value) => value == null ? '—' : new Intl.NumberFormat('en-US', { maximumFractionDigits: metric.digits }).format(value) + (metric.suffix ?? '');
 const ns = 'http://www.w3.org/2000/svg';
 const make = (tag, attributes, text) => {
     const element = document.createElementNS(ns, tag);
@@ -71,7 +71,7 @@ for (const card of document.querySelectorAll('[data-prognosis]')) {
     const horizon = card.querySelector('[data-horizon]');
     const readout = card.querySelector('[data-forecast-readout]');
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-    let selected = 'all', smooth = false, inspected = days.length - 1, records = days, cursor, cursorX, cursorScales;
+    let selected = 'clicks', smooth = false, inspected = days.length - 1, records = days, cursor, cursorX, cursorScales;
     const dateLabel = date => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(date + 'T00:00:00Z'));
     const render = (animate = false) => {
         const count = Number(horizon.value);

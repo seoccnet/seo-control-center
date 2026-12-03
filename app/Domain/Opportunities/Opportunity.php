@@ -19,6 +19,12 @@ final readonly class Opportunity
     public const int EFFORT_LOW = 1;
     public const int EFFORT_MEDIUM = 2;
     public const int EFFORT_HIGH = 3;
+    /**
+     * Effort → divisor of the priority. Damped from 1 / 2 / 3: a linear
+     * divisor let a 10-click one-line tweak outrank a 1,000-click structural
+     * play, because impact grows logarithmically while effort grew linearly.
+     */
+    public const array EFFORT_DIVISORS = [self::EFFORT_LOW => 1.0, self::EFFORT_MEDIUM => 1.5, self::EFFORT_HIGH => 2.2];
 
     /**
      * @param string $subject stable identity within the type, e.g. "query:red shoes"
@@ -45,7 +51,21 @@ final readonly class Opportunity
 
     public static function priorityOf(int $impact, int $confidence, int $effort): float
     {
-        return round($impact * $confidence / 100 / max(1, $effort), 2);
+        return round($impact * $confidence / 100 / self::effortDivisor($effort), 2);
+    }
+
+    public static function effortDivisor(int $effort): float
+    {
+        return self::EFFORT_DIVISORS[$effort] ?? self::EFFORT_DIVISORS[self::EFFORT_HIGH];
+    }
+
+    /**
+     * The same finding with a damped click estimate; the raw estimate it came
+     * from is kept, so a calibration never compounds two reductions.
+     */
+    public function withEstimatedClicks(?float $clicks): self
+    {
+        return new self($this->type, $this->subject, $this->title, $this->explanation, $this->evidence, $this->impact, $this->confidence, $this->effort, $clicks, $this->urlsTouched, $this->rawEstimatedClicks ?? $this->estimatedClicks);
     }
 
     /**

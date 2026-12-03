@@ -29,10 +29,14 @@ final class HealthRules
     public const string ROBOTS = 'robots';
     public const string SITEMAP = 'sitemap';
 
-    /** Whether an answer means the site is up: any response below 500 except none at all. */
+    /**
+     * Whether an answer means the site is up: a redirect or a served page.
+     * A refusal (403), a missing homepage (404/410), a rate limit (429) and
+     * any 5xx all leave visitors without the site, so they count as failures.
+     */
     public static function isUp(?int $status): bool
     {
-        return $status !== null && $status > 0 && $status < 500;
+        return $status !== null && $status >= 100 && $status < 400;
     }
 
     /**
@@ -49,11 +53,13 @@ final class HealthRules
             ]] : [];
         }
         if ($failuresBefore + 1 === self::DOWN_AFTER) {
+            $answered = $status !== null && $status > 0;
             return [[
                 'kind' => self::DOWN,
                 'key' => 'down:' . $now,
-                'title' => 'The site does not answer',
-                'detail' => sprintf('%d checks in a row failed: %s.', self::DOWN_AFTER, $status !== null && $status > 0 ? 'HTTP ' . $status : ($error ?? 'no answer')),
+                // An error status answered; only a refused connection went unanswered.
+                'title' => $answered ? 'The site is not serving visitors' : 'The site does not answer',
+                'detail' => sprintf('%d checks in a row failed: %s.', self::DOWN_AFTER, $answered ? 'HTTP ' . $status : ($error ?? 'no answer')),
             ]];
         }
 
@@ -89,9 +95,12 @@ final class HealthRules
     }
 
     /**
+     * @param bool $blocksBefore whether the previous robots.txt kept Googlebot off the whole site
+     * @param bool $blocksCrawl whether the current robots.txt keeps Googlebot off the whole site
+     *
      * @return list<Event>
      */
-    public static function robots(?int $statusBefore, ?string $hashBefore, ?string $textBefore, int $status, string $hash, string $text): array
+    public static function robots(?int $statusBefore, ?string $hashBefore, ?string $textBefore, int $status, string $hash, string $text, bool $blocksBefore = false, bool $blocksCrawl = false): array
     {
         if ($hashBefore === null || ($statusBefore === $status && $hashBefore === $hash)) {
             return [];
@@ -106,7 +115,7 @@ final class HealthRules
         foreach (array_slice($diff['removed'], 0, 5) as $line) {
             $detail .= "\n− " . mb_substr($line, 0, 200);
         }
-        $blocksAll = preg_match('/^\s*disallow\s*:\s*\/\s*$/mi', $text) === 1 && preg_match('/^\s*disallow\s*:\s*\/\s*$/mi', (string) $textBefore) !== 1;
+        $blocksAll = $blocksCrawl && !$blocksBefore;
 
         return [[
             'kind' => self::ROBOTS,

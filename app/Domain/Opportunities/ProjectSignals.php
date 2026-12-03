@@ -143,6 +143,42 @@ final readonly class ProjectSignals
          *      business (0.46.0); null when none were imported for the current profile
          */
         public ?array $localReviews = null,
+        /**
+         * The project's ranking volatility on its latest check (#29): a turbulent
+         * day means most tracked keywords moved, so a single keyword's drop is
+         * usually Google, not that page.
+         */
+        public string $volatility = \SeoControlCenter\Domain\Rankings\Volatility::UNKNOWN,
+        /**
+         * Pages whose clicks fell in each of the last four quarters (#29), from
+         * SlowDeclineService: the decline a sitemap date cannot show.
+         *
+         * @var list<array{url: string, clicks: list<int>, drop: float, lost: int, cause: string, positionBefore: float, positionNow: float, impressionsBefore: int, impressionsNow: int}>
+         */
+        public array $slowDecline = [],
+        /**
+         * Searches that earn impressions now and had none in the year before
+         * (#29), from NewQueriesService.
+         *
+         * @var list<array{query: string, metrics: \SeoControlCenter\Domain\SearchConsole\Metrics, firstTime: bool, tracked: bool}>
+         */
+        public array $emergingQueries = [],
+        /**
+         * Tracked keywords whose ranking page is not the one the team chose, or
+         * whose ranking page keeps changing (#29): the wrong-URL and switching
+         * evidence from the target pages view.
+         *
+         * @var list<array{id: string, keyword: string, volume: ?int, checkedOn: string, position: ?int, url: ?string, target: ?string, status: string, switches: int, pages: list<string>}>
+         */
+        public array $targetPages = [],
+        /**
+         * Stored results-page change events of the last two weeks (#29): a
+         * feature or page type appearing or disappearing, or a tracked
+         * competitor entering the top 10 above the project.
+         *
+         * @var list<\SeoControlCenter\Domain\SerpHistory\SerpEvent>
+         */
+        public array $serpEvents = [],
     ) {}
 
     /** @return list<string> the project's brand words, normalized */
@@ -217,14 +253,14 @@ final readonly class ProjectSignals
         return $tracked;
     }
 
-    public function expectedCtr(?int $position): float
+    public function expectedCtr(float|int|null $position, ?string $segment = null): float
     {
-        return $this->ctrModel?->expected($position) ?? \SeoControlCenter\Domain\Rankings\Visibility::ctr($position);
+        return $this->ctrModel?->expected($position, $segment) ?? \SeoControlCenter\Domain\Rankings\Visibility::ctr($position === null ? null : (int) round((float) $position));
     }
 
-    public function ctrBasis(?int $position): string
+    public function ctrBasis(float|int|null $position, ?string $segment = null): string
     {
-        return ($this->ctrModel ?? new CtrModel())->basis($position);
+        return ($this->ctrModel ?? new CtrModel())->basis($position, $segment);
     }
 
     public function isTracked(string $keyword): bool

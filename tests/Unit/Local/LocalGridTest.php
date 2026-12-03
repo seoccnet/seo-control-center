@@ -35,4 +35,53 @@ final class LocalGridTest extends TestCase
         self::assertFalse($grid->isComplete());
         self::assertNull((new LocalGrid(1, '2026-10-03', 3, 500, new LocalArea(1.0, 1.0), []))->averagePosition());
     }
+
+    /** #26: the local pack winners are stored per point, so a grid can measure share of voice. */
+    public function testShareOfVoiceAndLeaderboard(): void
+    {
+        $grid = new LocalGrid(1, '2026-10-03', 3, 500, new LocalArea(1.0, 1.0), [0 => 1, 1 => 2, 2 => 3, 3 => null], rivals: [
+            0 => [self::entry('acme', 'Acme Shop', 1), self::entry('rival', 'Rival Store', 2), self::entry('third', 'Third Place', 3)],
+            1 => [self::entry('rival', 'Rival Store', 1), self::entry('acme', 'Acme Shop', 2)],
+            2 => [self::entry('rival', 'Rival Store', 1), self::entry('third', 'Third Place', 2)],
+            3 => [self::entry('rival', 'Rival Store', 1)],
+        ]);
+
+        self::assertSame(50.0, $grid->shareOfVoice('acme', 'Acme Shop'), 'In the top three on two of four points.');
+        self::assertSame(100.0, $grid->shareOfVoice('rival', 'Rival Store'));
+        self::assertSame(50.0, $grid->shareOfVoice('third', 'Third Place'));
+        self::assertSame(0.0, $grid->shareOfVoice('absent', 'Nobody'), 'A business no pack showed holds nothing.');
+        self::assertSame(50.0, $grid->shareOfVoice(null, 'acme shop'), 'Without an ID the name decides, case-insensitively.');
+
+        $board = $grid->leaderboard();
+        self::assertSame(['Rival Store', 'Acme Shop', 'Third Place'], array_column($board, 'title'), 'Most of the grid first.');
+        self::assertSame([4, 2, 2], array_column($board, 'points'));
+        self::assertSame([100.0, 50.0, 50.0], array_column($board, 'share'));
+        self::assertSame('rival', $board[0]['cid']);
+    }
+
+    public function testALegacyGridHasNoRivalsToMeasure(): void
+    {
+        $grid = new LocalGrid(1, '2026-10-03', 3, 500, new LocalArea(1.0, 1.0), [0 => 1, 1 => 4]);
+
+        self::assertSame([], $grid->rivals, 'A grid saved before winners were recorded reads as having none.');
+        self::assertNull($grid->shareOfVoice('acme', 'Acme Shop'), 'Nothing stored means nothing measured, not zero.');
+        self::assertSame([], $grid->leaderboard());
+        self::assertSame([], LocalGrid::rivalsFromJson(null));
+        self::assertSame([], LocalGrid::rivalsFromJson('not json'));
+    }
+
+    public function testRivalsAreReadFromStoredJson(): void
+    {
+        $stored = '{"3":[{"cid":"acme","title":"Acme Shop","position":1},{"cid":null,"title":"Rival Store","position":2}],"5":[]}';
+        $rivals = LocalGrid::rivalsFromJson($stored);
+
+        self::assertSame([3], array_keys($rivals), 'An empty pack is not stored.');
+        self::assertSame([['cid' => 'acme', 'title' => 'Acme Shop', 'position' => 1], ['cid' => null, 'title' => 'Rival Store', 'position' => 2]], $rivals[3]);
+    }
+
+    /** @return array{cid: ?string, title: string, position: int} */
+    private static function entry(string $cid, string $title, int $position): array
+    {
+        return ['cid' => $cid, 'title' => $title, 'position' => $position];
+    }
 }

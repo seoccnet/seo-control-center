@@ -129,6 +129,8 @@ if ($link !== null && $canImport) {
     </section>
     <?php endif; ?>
 
+    <?= $view->partial('partials/performance-trends', ['data' => $data, 'range' => $range, 'annotations' => $annotations, 'project' => $project, 'showPosition' => true]) ?>
+
     <?php if ($data['fresh'] !== []): ?>
     <section id="performance-fresh" class="performance-section" aria-labelledby="performance-fresh-title">
         <div class="card">
@@ -173,8 +175,6 @@ if ($link !== null && $canImport) {
         <p class="muted small">Discover and Google News have no search position. The News tab is the "News" filter in Google Search; Google News is news.google.com and the Google News app.</p>
     </section>
     <?php endif; ?>
-
-    <?= $view->partial('partials/performance-trends', ['data' => $data, 'range' => $range, 'annotations' => $annotations, 'project' => $project, 'showPosition' => true]) ?>
 
     <?php
     $tables = [

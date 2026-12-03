@@ -108,7 +108,33 @@ final class ComparisonRulesTest extends TestCase
         self::assertSame(['format', 'create_page'], [$none['bottleneck'], $none['actions'][0]['type']]);
         $even = Diagnosis::diagnose($format, 'https://a.test/grow', $c1, PageTypeClassifier::classify('https://a.test/grow', null, $c1), [['url' => 'https://b.test/guide', 'position' => 2, 'type' => 'article', 'page' => $c2]], [], ['grow sunflowers'], '2026-10-16');
         self::assertSame('unclear', $even['bottleneck']);
-        self::assertStringContainsString('links or domain authority', $even['reasons'][0]);
+        self::assertStringContainsString('Domain strength is not stored', $even['reasons'][0], 'Without stored strength nothing is claimed about authority.');
+    }
+
+    /** #30: an authority gap is named as one, next to the content gap. */
+    public function testStoredDomainStrengthNamesAnAuthorityGap(): void
+    {
+        $c1 = OutlineExtractor::extract(self::article('Grow sunflowers', ['Best soil for sunflowers', 'Watering schedule'], 1500), 'https://a.test/grow');
+        $own = OutlineExtractor::extract(self::article('Our sunflower guide', ['Harvest time'], 300), 'https://me.test/guide');
+        $format = ResultsFormat::decide([['position' => 1, 'type' => 'article'], ['position' => 2, 'type' => 'article']]);
+        $type = PageTypeClassifier::classify('https://me.test/guide', null, $own);
+        $competitors = [['url' => 'https://a.test/grow', 'position' => 1, 'type' => 'article', 'page' => $c1]];
+        $authority = ['own_strength' => 24, 'own_domains' => 1300, 'competitor_strengths' => ['a.test' => 71, 'b.test' => 55]];
+
+        $result = Diagnosis::diagnose($format, 'https://me.test/guide', $own, $type, $competitors, [], ['sunflower guide'], '2026-10-16', $authority);
+        $reasons = implode(' ', $result['reasons']);
+        self::assertStringContainsString('median domain strength 63/100 against yours at 24/100', $reasons);
+        self::assertStringContainsString('1,300 referring domains', $reasons);
+        self::assertContains('build_authority', array_column($result['actions'], 'type'));
+        $authorityAction = array_values(array_filter($result['actions'], static fn(array $action): bool => $action['type'] === 'build_authority'))[0];
+        self::assertContains('a.test', $authorityAction['evidence'], 'The competing domains are named as the evidence.');
+        self::assertSame('authority', $result['bottleneck'], 'With no content gap left, the authority gap is the bottleneck.');
+
+        // A small difference is not a finding, and one unknown side claims nothing.
+        $close = Diagnosis::diagnose($format, 'https://me.test/guide', $own, $type, $competitors, [], ['sunflower guide'], '2026-10-16', ['own_strength' => 60, 'competitor_strengths' => ['a.test' => 71]]);
+        self::assertNotContains('build_authority', array_column($close['actions'], 'type'));
+        $oneSided = Diagnosis::diagnose($format, 'https://me.test/guide', $own, $type, $competitors, [], ['sunflower guide'], '2026-10-16', ['own_strength' => 24]);
+        self::assertNotContains('build_authority', array_column($oneSided['actions'], 'type'), 'Without the competing strength there is no comparison.');
     }
 
     public function testActionsBecomeOpportunitiesWithStableSubjects(): void

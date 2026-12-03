@@ -148,7 +148,7 @@ final class AssistantModule implements Module
             $c->make(RateLimiter::class),
         ));
         $container->singleton(AssistantWidget::class, static fn(Container $c): AssistantWidget => new AssistantWidget($c->make(AssistantService::class), $c->make(AssistantSettingsRepository::class), $c->make(LanguageModels::class)));
-        $container->make(LayoutWidgets::class)->add(LayoutWidgets::FLOATING, static fn(): AssistantWidget => $container->make(AssistantWidget::class));
+        $container->make(LayoutWidgets::class)->add(LayoutWidgets::TOPBAR, static fn(): AssistantWidget => $container->make(AssistantWidget::class));
 
         $container->singleton(AssistantController::class, static fn(Container $c): AssistantController => new AssistantController(
             $c->make(AssistantService::class),
