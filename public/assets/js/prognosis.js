@@ -72,7 +72,7 @@ for (const card of document.querySelectorAll('[data-prognosis]')) {
     const readout = card.querySelector('[data-forecast-readout]');
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     let selected = 'clicks', smooth = false, inspected = days.length - 1, records = days, cursor, cursorX, cursorScales;
-    const dateLabel = date => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(date + 'T00:00:00Z'));
+    const dateLabel = date => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(date + 'T00:00:00Z'));
     const render = (animate = false) => {
         const count = Number(horizon.value);
         const width = Math.max(360, Math.min(1000, card.clientWidth - 48));
@@ -164,7 +164,7 @@ for (const card of document.querySelectorAll('[data-prognosis]')) {
                     if (raw < 18 || raw > 248) clipped = true;
                     return Math.min(248, Math.max(18, raw)).toFixed(2);
                 };
-                const outline = [...errorBand.map(point => `${x(point.date).toFixed(2)},${edge(point.upper)}`), ...[...errorBand].reverse().map(point => `${x(point.date).toFixed(2)},${edge(point.lower)}`)];
+                const outline = [...errorBand.map(point => `${x(point.date).toFixed(2)},${edge(point.upper)}`), ...errorBand.toReversed().map(point => `${x(point.date).toFixed(2)},${edge(point.lower)}`)];
                 const area = make('polygon', { points: outline.join(' '), fill: metric.color, class: 'forecast-band' });
                 area.append(make('title', {}, `${metric.label} · historical error band: 80% of past forecasts for each day ahead fell inside it`));
                 group.append(area);

@@ -44,9 +44,7 @@ if (root) {
     };
 
     const request = async (method, path, data = {}) => {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 75000);
-        const options = { method, headers: { 'X-CSRF-Token': root.dataset.csrf, Accept: 'application/json' }, credentials: 'same-origin', signal: controller.signal };
+        const options = { method, headers: { 'X-CSRF-Token': root.dataset.csrf, Accept: 'application/json' }, credentials: 'same-origin', signal: AbortSignal.timeout(75000) };
         if (method === 'POST') {
             options.body = new URLSearchParams({ ...data, page: location.pathname });
         }
@@ -64,8 +62,6 @@ if (root) {
             return reply;
         } catch {
             return { status: 'error', error: 'The response was delayed or the connection failed. Refresh the conversation before continuing; the request may already have completed.', refresh: true };
-        } finally {
-            clearTimeout(timer);
         }
     };
 
@@ -472,12 +468,14 @@ if (root) {
             send(input.value);
         }
     });
-    // Collapse first so scrollHeight reflects the text, not the current box; CSS max-height caps growth.
-    const fitInput = () => {
-        input.style.height = 'auto';
-        input.style.height = input.scrollHeight + 2 + 'px';
-    };
-    input.addEventListener('input', fitInput);
+    // Fallback for browsers without CSS field-sizing: content; CSS max-height caps growth.
+    if (!CSS.supports('field-sizing', 'content')) {
+        const fitInput = () => {
+            input.style.height = 'auto';
+            input.style.height = input.scrollHeight + 2 + 'px';
+        };
+        input.addEventListener('input', fitInput);
+    }
     root.querySelector('[data-assistant-new]').addEventListener('click', () => {
         // A new chat shows the library again in the empty state.
         if (!empty.contains(library)) {

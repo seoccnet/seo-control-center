@@ -48,7 +48,7 @@ function fit(rows, key, method) {
 function band(steps, points, key) {
     const radii = [];
     for (let step = 1; step < points.length; step++) {
-        const sorted = [...(steps[step] ?? [])].sort((a, b) => a - b);
+        const sorted = (steps[step] ?? []).toSorted((a, b) => a - b);
         if (sorted.length < 8) return [];
         radii.push(Math.max(radii.at(-1) ?? 0, sorted[Math.ceil(sorted.length * .8) - 1]));
     }
@@ -117,7 +117,7 @@ export function forecastMetric(input, key, horizon, asOf) {
         }
         return { ...candidate, origins: common, folds: common.length, sample: errors.length, mae: mean(errors), endpoints, steps };
     }) : [];
-    let selected = comparable.length ? [...comparable].sort((a, b) => a.mae - b.mae)[0] : candidates.find(candidate => candidate.method === 'mean');
+    let selected = comparable.length ? comparable.toSorted((a, b) => a.mae - b.mae)[0] : candidates.find(candidate => candidate.method === 'mean');
     const inputTests = [];
     const inputCandidates = key === 'ctr' ? ['position', 'demand'].filter(method => fit(history, key, method)).map(method => evaluate(history, key, horizon, method)).filter(candidate => candidate.folds >= 4) : [];
     const sharedInputOrigins = selected && selected.folds >= 4 ? inputCandidates.reduce((origins, candidate) => origins.filter(origin => candidate.origins.includes(origin)), selected.origins) : [];
@@ -136,7 +136,7 @@ export function forecastMetric(input, key, horizon, asOf) {
     const inputTest = inputTests[0] || { status: 'Not applicable', accepted: false };
     if (!selected) return { points: [], candidates, reason: 'Insufficient coverage' };
     const model = fit(history, key, selected.method);
-    const endpointErrors = [...selected.endpoints].sort((a, b) => a - b);
+    const endpointErrors = selected.endpoints.toSorted((a, b) => a - b);
     const radius = endpointErrors.length >= 8 ? endpointErrors[Math.ceil(endpointErrors.length * .8) - 1] : null;
     const points = Array.from({ length: horizon + 1 }, (_, offset) => {
         const value = clamp(key, offset === 0 ? last[key] : model(offset));
