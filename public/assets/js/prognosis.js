@@ -71,7 +71,7 @@ for (const card of document.querySelectorAll('[data-prognosis]')) {
     const horizon = card.querySelector('[data-horizon]');
     const readout = card.querySelector('[data-forecast-readout]');
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-    let selected = 'all', smooth = false, inspected = days.length - 1, records = days, cursor, cursorX, cursorScales;
+    let selected = 'clicks', smooth = false, inspected = days.length - 1, records = days, cursor, cursorX, cursorScales;
     const dateLabel = date => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(date + 'T00:00:00Z'));
     const render = (animate = false) => {
         const count = Number(horizon.value);

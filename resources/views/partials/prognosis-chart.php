@@ -14,11 +14,11 @@ $preliminary = $search['forecast']['preliminary'] ?? [];
         <div class="prognosis-empty"><span class="project-avatar" aria-hidden="true"><?= $view->icon('pulse') ?></span><h3>Your outlook starts with history</h3><p class="muted"><?= $bing !== null ? 'Connect Google Search Console to compare all four metrics. Bing performance remains available above.' : 'Link Search Console and import performance data to see trends and a forecast.' ?></p><a class="button button-small" href="<?= $view->e($base) ?>/search-console">Manage Search Console</a></div>
     <?php else: ?>
         <div class="prognosis-controls" role="group" aria-label="Chart metric">
-            <button type="button" class="chip" data-metric="all" aria-pressed="true">All metrics</button>
-            <button type="button" class="chip metric-clicks" data-metric="clicks" aria-pressed="false">Clicks</button>
+            <button type="button" class="chip metric-clicks" data-metric="clicks" aria-pressed="true">Clicks</button>
             <button type="button" class="chip metric-impressions" data-metric="impressions" aria-pressed="false">Impressions</button>
             <button type="button" class="chip metric-ctr" data-metric="ctr" aria-pressed="false">CTR</button>
             <button type="button" class="chip metric-position" data-metric="position" aria-pressed="false">Position</button>
+            <button type="button" class="chip" data-metric="all" aria-pressed="false">All metrics</button>
         </div>
         <div class="prognosis-controls prognosis-smoothing" role="group" aria-label="Line values">
             <button type="button" class="chip" data-smooth="1" aria-pressed="true">Daily</button>

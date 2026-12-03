@@ -36,50 +36,8 @@ $riskLabels = ['high' => 'High zero-click risk', 'medium' => 'Medium zero-click 
 <div class="insight-workspace opportunities-workspace">
 
 <?php if ($catalogTruncated): ?><p class="notice">The catalog exceeds 5,000 stored findings. Open findings are withheld because duplicate workflow decisions cannot be checked completely.</p><?php endif; ?>
-<header class="insight-intro"><div><p class="portfolio-eyebrow">Your next moves</p><h2>Turn findings into progress</h2><p class="muted">Prioritize the evidence, choose an action, and track the work.</p></div><nav class="opportunity-shortcuts" aria-label="Opportunity reports"><a href="<?= $view->e($self . '/by-page') ?>">Group by page</a><a href="<?= $view->e($self . '/weekly') ?>">Top 10 this week</a><a href="<?= $view->e($self . '/outcomes') ?>">Predicted vs observed</a></nav></header>
+<header class="insight-intro"><div><p class="portfolio-eyebrow">Your next moves</p><h2>Turn findings into progress</h2><p class="muted">Prioritize the evidence, choose an action, and track the work. <span class="small">· <?= $lastAnalyzedAt !== null ? 'last analysis ' . $view->e($lastAnalyzedAt) . ' UTC' : 'not analyzed yet' ?> · free on stored data</span></p></div><div class="actions"><nav class="opportunity-shortcuts" aria-label="Opportunity reports"><a href="<?= $view->e($self . '/by-page') ?>">Group by page</a><a href="<?= $view->e($self . '/weekly') ?>">Top 10 this week</a><a href="<?= $view->e($self . '/outcomes') ?>">Predicted vs observed</a></nav><?php if ($canEdit): ?><form method="post" action="<?= $view->e($self) ?>/analyze" class="inline-form"><?= $view->csrfField() ?><button type="submit" class="button button-small">Analyze now</button></form><?php endif; ?></div></header>
 <nav class="insight-segments" aria-label="Opportunity views"><a class="chip" aria-current="page" href="<?= $view->e($self) ?>">SEO findings</a><a class="chip" href="<?= $view->e($self . '/tasks') ?>">Team tasks</a></nav>
-
-<section class="opportunity-section" aria-labelledby="opportunity-overview-title"><div class="section-header"><div><p class="portfolio-eyebrow">Workflow overview</p><h2 id="opportunity-overview-title">Your opportunity pipeline</h2></div></div>
-<div class="insight-metric-grid opportunity-state-grid" aria-label="Opportunity status overview">
-<?php foreach ($statusLabels as $key=>$label): ?><a class="card insight-metric opportunity-state-<?= $view->e($key) ?>"<?= $key === $status ? ' aria-current="true"' : '' ?> href="<?= $view->e($self . $query([...$filterQuery, 'status'=>$key !== 'open' ? $key : null])) ?>"><p class="portfolio-eyebrow"><?= $view->e($label) ?></p><strong><?= number_format($statusCounts[$key] ?? 0) ?></strong><p class="muted small"><?= $view->e(['open'=>'Ready to review','done'=>'Marked complete by your team','dismissed'=>'Set aside by your team','resolved'=>'No longer detected by the rules','snoozed'=>'Set aside until a chosen date'][$key]) ?></p></a><?php endforeach; ?>
-</div>
-</section>
-<section class="card sync-status opportunity-analysis">
-    <div class="sync-row">
-        <div>
-            <strong><?= $view->e($statusCounts['open'] ?? 0) ?> open</strong>
-            <span class="muted small">· <?= $lastAnalyzedAt !== null ? 'last analysis ' . $view->e($lastAnalyzedAt) . ' UTC, runs every 6 hours' : 'not analyzed yet; runs every 6 hours' ?></span>
-        </div>
-        <?php if ($canEdit): ?>
-            <form method="post" action="<?= $view->e($self) ?>/analyze">
-                <?= $view->csrfField() ?>
-                <button type="submit" class="button button-small">Analyze now</button>
-            </form>
-        <?php endif; ?>
-    </div>
-    <p class="muted small">Opportunities are found by fixed rules on all stored data: Search Console and Bing, rankings, competitors, the site audit, keyword research, backlinks, AI visibility and local results. Each one shows the data behind it. Analysis is free; it sends nothing to DataForSEO.</p>
-    <details><summary>Data coverage at the last analysis</summary>
-    <p class="muted small">Missing or stale sources preserve existing findings and scores. Findings may need a fresh import before acting.</p>
-    <ul><?php foreach ($coverage as $source => $item): ?><li><?= $view->e(str_replace('_', ' ', $source)) ?>: <?= $view->e(\SeoControlCenter\Modules\Opportunities\CoverageLabel::status($item)) ?><?= $item['date'] !== null ? ' · data ends ' . $view->e($item['date']) : '' ?><?= isset($item['notice']) ? ' · ' . $view->e($item['notice']) : '' ?></li><?php endforeach; ?></ul>
-    </details>
-</section>
-
-<section class="card opportunity-business">
-<?php if ($business === null): ?>
-    <h2>Score findings against your business</h2>
-    <p class="muted small">Describe what the business sells and what search should bring. Each keyword finding then shows a BID check (business potential, intent and format fit, difficulty you can beat) with a Target, Consider or Reconsider verdict, and the impact uses what the search is worth to you.</p>
-    <p><a class="button button-small" href="<?= $view->e($self . '/business') ?>">Set up the business profile</a></p>
-<?php else: ?>
-    <div class="sync-row"><div><strong>Business profile</strong> <span class="muted small">· <?= $view->e(SeoControlCenter\Domain\Opportunities\BusinessContext::MODELS[$business->model] ?? $business->model) ?> · goal: <?= $view->e(mb_strtolower(SeoControlCenter\Domain\Opportunities\BusinessContext::GOALS[$business->goal] ?? $business->goal)) ?> · difficulty limit <?= $view->e($business->difficultyLimit()) ?> · <?= $view->e(count($ratings)) ?> keyword rating<?= count($ratings) === 1 ? '' : 's' ?></span></div><a class="button button-ghost button-small" href="<?= $view->e($self . '/business') ?>">Edit profile</a></div>
-<?php endif; ?>
-</section>
-
-<?php if ($articleIdeas !== null && $articleIdeas !== []): ?>
-<section class="card opportunity-article-ideas" aria-labelledby="opportunity-article-ideas-title">
-    <div class="sync-row"><div><h2 id="opportunity-article-ideas-title">Top article ideas</h2><p class="muted small">From the searches your competitors' articles rank for. Estimates with ranges.</p></div><a class="button button-ghost button-small" href="<?= $view->e('/projects/' . $project->publicId . '/article-ideas') ?>">All article ideas</a></div>
-    <ol class="small"><?php foreach ($articleIdeas as $idea): ?><li><strong><?= $view->e($idea->mainKeyword) ?></strong> · <?= $idea->kind === SeoControlCenter\Domain\ArticleIdeas\ArticleIdea::UPDATE ? 'update your article' : 'new article' ?> · <?= $view->e(number_format($idea->volume)) ?> searches/month · ~<?= $view->e(number_format($idea->prediction['traffic']['expected'])) ?> clicks/month · <?= $view->e($idea->prediction['difficulty']['level']) ?> difficulty · <?= $view->e($idea->prediction['months']['low'] . '–' . $idea->prediction['months']['high']) ?> months</li><?php endforeach; ?></ol>
-</section>
-<?php endif; ?>
 
 <section id="opportunity-findings" class="opportunity-section" aria-labelledby="opportunity-findings-title">
 <div class="section-header"><div><p class="portfolio-eyebrow">Review &amp; act</p><h2 id="opportunity-findings-title"><?= $view->e($statusLabels[$status] ?? 'Open') ?> findings</h2><p class="muted small">Use the scores and evidence to decide where to focus next.</p></div></div>
@@ -89,6 +47,30 @@ $riskLabels = ['high' => 'High zero-click risk', 'medium' => 'Medium zero-click 
     <?php endforeach; ?>
 </nav>
 <form class="insight-filter-form opportunity-filters" method="get" action="<?= $view->e($self) ?>"><input type="hidden" name="status" value="<?= $view->e($status) ?>"><div class="field"><label for="opportunity-type">Finding type</label><select name="type" id="opportunity-type"><option value="">All types</option><?php foreach (OpportunityType::cases() as $case): ?><option value="<?= $view->e($case->value) ?>"<?= $type === $case ? ' selected' : '' ?>><?= $view->e($case->label()) ?><?= isset($openByType[$case->value]) ? ' (' . $view->e($openByType[$case->value]) . ' open)' : '' ?></option><?php endforeach; ?></select></div><div class="field"><label for="opportunity-page-url">Page URL or path</label><input id="opportunity-page-url" name="page_url" value="<?= $view->e($filters->pageUrl) ?>" maxlength="2048"></div><div class="field"><label for="opportunity-min-impact">Minimum impact</label><input id="opportunity-min-impact" name="min_impact" type="number" min="0" max="100" value="<?= $view->e($filters->minImpact) ?>"></div><div class="field"><label for="opportunity-effort">Effort</label><select id="opportunity-effort" name="effort"><option value="">Any effort</option><?php foreach ([1 => 'Low', 2 => 'Medium', 3 => 'High'] as $value => $label): ?><option value="<?= $value ?>"<?= $filters->effort === $value ? ' selected' : '' ?>><?= $view->e($label) ?></option><?php endforeach; ?></select></div><div class="field"><label for="opportunity-verdict">BID verdict</label><select id="opportunity-verdict" name="verdict"><option value="">Any verdict</option><?php foreach ($verdictLabels as $value => $label): ?><option value="<?= $view->e($value) ?>"<?= $filters->verdict === $value ? ' selected' : '' ?>><?= $view->e($label) ?></option><?php endforeach; ?></select></div><div class="field"><label for="opportunity-zero-click">Zero-click risk</label><select id="opportunity-zero-click" name="zero_click"><option value="">Any risk</option><?php foreach (['high' => 'High', 'medium' => 'Medium', 'low' => 'Low'] as $value => $label): ?><option value="<?= $view->e($value) ?>"<?= $filters->zeroClick === $value ? ' selected' : '' ?>><?= $view->e($label) ?></option><?php endforeach; ?></select></div><div class="field"><label for="opportunity-basis">Data basis</label><select id="opportunity-basis" name="data_basis"><option value="">Any basis</option><?php foreach (SeoControlCenter\Domain\Opportunities\OpportunityFilter::BASES as $basis): ?><option value="<?= $view->e($basis) ?>"<?= $filters->basis === $basis ? ' selected' : '' ?>><?= $view->e(ucwords(str_replace('_', ' ', $basis))) ?></option><?php endforeach; ?></select></div><button class="button button-small" type="submit">Apply filter</button></form>
+<details class="insight-disclosure"><summary>Business profile, article ideas &amp; data coverage</summary>
+<div class="stack">
+<section class="card opportunity-business">
+<?php if ($business === null): ?>
+    <h2>Score findings against your business</h2>
+    <p class="muted small">Describe what the business sells and what search should bring. Each keyword finding then shows a BID check (business potential, intent and format fit, difficulty you can beat) with a Target, Consider or Reconsider verdict, and the impact uses what the search is worth to you.</p>
+    <p><a class="button button-small" href="<?= $view->e($self . '/business') ?>">Set up the business profile</a></p>
+<?php else: ?>
+    <div class="sync-row"><div><strong>Business profile</strong> <span class="muted small">· <?= $view->e(SeoControlCenter\Domain\Opportunities\BusinessContext::MODELS[$business->model] ?? $business->model) ?> · goal: <?= $view->e(mb_strtolower(SeoControlCenter\Domain\Opportunities\BusinessContext::GOALS[$business->goal] ?? $business->goal)) ?> · difficulty limit <?= $view->e($business->difficultyLimit()) ?> · <?= $view->e(count($ratings)) ?> keyword rating<?= count($ratings) === 1 ? '' : 's' ?></span></div><a class="button button-ghost button-small" href="<?= $view->e($self . '/business') ?>">Edit profile</a></div>
+<?php endif; ?>
+</section>
+<?php if ($articleIdeas !== null && $articleIdeas !== []): ?>
+<section class="card opportunity-article-ideas" aria-labelledby="opportunity-article-ideas-title">
+    <div class="sync-row"><div><h2 id="opportunity-article-ideas-title">Top article ideas</h2><p class="muted small">From the searches your competitors' articles rank for. Estimates with ranges.</p></div><a class="button button-ghost button-small" href="<?= $view->e('/projects/' . $project->publicId . '/article-ideas') ?>">All article ideas</a></div>
+    <ol class="small"><?php foreach ($articleIdeas as $idea): ?><li><strong><?= $view->e($idea->mainKeyword) ?></strong> · <?= $idea->kind === SeoControlCenter\Domain\ArticleIdeas\ArticleIdea::UPDATE ? 'update your article' : 'new article' ?> · <?= $view->e(number_format($idea->volume)) ?> searches/month · ~<?= $view->e(number_format($idea->prediction['traffic']['expected'])) ?> clicks/month · <?= $view->e($idea->prediction['difficulty']['level']) ?> difficulty · <?= $view->e($idea->prediction['months']['low'] . '–' . $idea->prediction['months']['high']) ?> months</li><?php endforeach; ?></ol>
+</section>
+<?php endif; ?>
+<section class="card sync-status opportunity-analysis">
+    <p class="muted small">Opportunities are found by fixed rules on all stored data: Search Console and Bing, rankings, competitors, the site audit, keyword research, backlinks, AI visibility and local results. Each one shows the data behind it. Analysis is free; it sends nothing to DataForSEO.</p>
+    <p class="muted small">Missing or stale sources preserve existing findings and scores. Findings may need a fresh import before acting.</p>
+    <ul><?php foreach ($coverage as $source => $item): ?><li><?= $view->e(str_replace('_', ' ', $source)) ?>: <?= $view->e(\SeoControlCenter\Modules\Opportunities\CoverageLabel::status($item)) ?><?= $item['date'] !== null ? ' · data ends ' . $view->e($item['date']) : '' ?><?= isset($item['notice']) ? ' · ' . $view->e($item['notice']) : '' ?></li><?php endforeach; ?></ul>
+</section>
+</div>
+</details>
 <?php if ($openByType !== []): ?><?php $rankedTypes=$openByType; arsort($rankedTypes); ?><details class="insight-disclosure"><summary>Where the open findings are</summary><?= $view->partial('partials/insight-bars',['title'=>'Open findings by type','note'=>'Five types with the most open findings across this project. Counts do not indicate impact.','bars'=>array_map(static fn($key): array=>['label'=>OpportunityType::from($key)->label(),'value'=>$rankedTypes[$key]],array_slice(array_keys($rankedTypes),0,5))]) ?></details><?php endif; ?>
 <?php if ($opportunities !== []): ?>
     <div class="opportunity-list-head">
