@@ -117,18 +117,23 @@ $startForm = static function (string $label, bool $ghost = false) use ($view, $b
         </div>
         <?php if ($counts === []): ?>
             <p class="muted">No issues found. Well done.</p>
-        <?php else: ?>
+        <?php else: $totalFindings = max(1, $audit->errors + $audit->warnings + $audit->notices); $maxIssuePages = max([1, ...array_values($counts)]); ?>
+            <div class="overview-stacked-bar" aria-hidden="true">
+                <?php if ($audit->errors > 0): ?><span class="overview-stacked-seg is-bad" style="width: <?= number_format(($audit->errors / $totalFindings) * 100, 2, '.', '') ?>%" title="Errors: <?= $audit->errors ?>"></span><?php endif; ?>
+                <?php if ($audit->warnings > 0): ?><span class="overview-stacked-seg is-warn" style="width: <?= number_format(($audit->warnings / $totalFindings) * 100, 2, '.', '') ?>%" title="Warnings: <?= $audit->warnings ?>"></span><?php endif; ?>
+                <?php if ($audit->notices > 0): ?><span class="overview-stacked-seg is-accent" style="width: <?= number_format(($audit->notices / $totalFindings) * 100, 2, '.', '') ?>%" title="Notices: <?= $audit->notices ?>"></span><?php endif; ?>
+            </div>
             <div class="table-scroll">
                 <table class="table table-dense">
                     <thead><tr><th scope="col">Issue</th><th scope="col">Severity</th><th scope="col" class="num">Pages</th><?php if ($previousCounts !== null): ?><th scope="col" class="num">Change</th><?php endif; ?></tr></thead>
                     <tbody>
                         <?php foreach ($types as $case): ?>
                             <?php $n = $counts[$case->value] ?? 0; $before = $previousCounts[$case->value] ?? 0; ?>
-                            <?php if ($n === 0 && $before === 0) { continue; } ?>
+                            <?php if ($n === 0 && $before === 0) { continue; } $barW = min(100, (int) round(($n / $maxIssuePages) * 100)); ?>
                             <tr>
                                 <td><?php if ($n > 0): ?><a href="<?= $view->e($self) ?>?type=<?= $view->e($case->value) ?>"><?= $view->e($case->label()) ?></a><?php else: ?><?= $view->e($case->label()) ?><?php endif; ?></td>
                                 <td><span class="badge <?= $severityBadge[$case->severity()] ?>"><?= $view->e(ucfirst($case->severity())) ?></span></td>
-                                <td class="num"><?= $view->e(number_format($n)) ?></td>
+                                <td class="num"><span class="overview-bar-cell"><span><?= $view->e(number_format($n)) ?></span><span class="overview-inline-bar" aria-hidden="true"><span class="overview-inline-bar-fill is-<?= $view->e($case->severity()) ?>" style="width: <?= $barW ?>%"></span></span></span></td>
                                 <?php if ($previousCounts !== null): ?>
                                     <td class="num"><?php if ($n === $before): ?><span class="delta">—</span><?php else: ?><span class="delta <?= $n < $before ? 'delta-good' : 'delta-bad' ?>"><?= $view->e(sprintf('%+d', $n - $before)) ?></span><?php endif; ?></td>
                                 <?php endif; ?>

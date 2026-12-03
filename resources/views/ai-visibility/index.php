@@ -71,7 +71,21 @@ $query = static fn(array $params): string => '?' . http_build_query(array_filter
     </section>
 <?php else: ?>
     <p class="muted small">Latest check <?= $view->e($date) ?> · <?= $view->e($device->value) ?> · from your rank checks<?= $previousDate !== null ? ', compared with ' . $view->e($previousDate) : '' ?></p>
-<?= $view->partial('partials/insight-bars',['title'=>'AI Overview coverage','eyebrow'=>'Search visibility','note'=>'Exclusive keyword groups from the latest rank check. This covers tracked keywords, not all searches or assistant answers.','bars'=>[['label'=>'Your site cited in an AI Overview','value'=>$summary['cited']],['label'=>'AI Overview without your citation','value'=>max(0,$summary['present']-$summary['cited'])],['label'=>'No AI Overview reported','value'=>max(0,$summary['keywords']-$summary['present'])]]]) ?>
+<?php if ($summary['keywords'] > 0): $aiCited = $summary['cited']; $aiMissed = max(0, $summary['present'] - $summary['cited']); $aiNone = max(0, $summary['keywords'] - $summary['present']); ?>
+    <section class="card">
+        <div class="card-header"><div><p class="portfolio-eyebrow">Search visibility</p><h2>AI Overview coverage</h2></div><span class="muted small"><?= number_format($summary['keywords']) ?> tracked keywords</span></div>
+        <div class="overview-stacked-bar" aria-hidden="true">
+            <?php if ($aiCited > 0): ?><span class="overview-stacked-seg is-good" style="width: <?= number_format(($aiCited / $summary['keywords']) * 100, 2, '.', '') ?>%" title="Your site cited: <?= $aiCited ?>"></span><?php endif; ?>
+            <?php if ($aiMissed > 0): ?><span class="overview-stacked-seg is-warn" style="width: <?= number_format(($aiMissed / $summary['keywords']) * 100, 2, '.', '') ?>%" title="AI Overview without your citation: <?= $aiMissed ?>"></span><?php endif; ?>
+            <?php if ($aiNone > 0): ?><span class="overview-stacked-seg is-dim" style="width: <?= number_format(($aiNone / $summary['keywords']) * 100, 2, '.', '') ?>%" title="No AI Overview reported: <?= $aiNone ?>"></span><?php endif; ?>
+        </div>
+        <div class="overview-mini-stats">
+            <div class="overview-mini-stat is-good"><span class="overview-mini-label"><span class="overview-rank-swatch is-good" aria-hidden="true"></span>Your site cited</span><strong class="overview-mini-value"><?= $aiCited ?> <span class="overview-mini-sub"><?= $view->e($pct($citedShare)) ?> of AIOs</span></strong></div>
+            <div class="overview-mini-stat is-warn"><span class="overview-mini-label"><span class="overview-rank-swatch is-warn" aria-hidden="true"></span>AIO without citation</span><strong class="overview-mini-value"><?= $aiMissed ?></strong></div>
+            <div class="overview-mini-stat"><span class="overview-mini-label"><span class="overview-rank-swatch is-dim" aria-hidden="true"></span>No AI Overview</span><strong class="overview-mini-value"><?= $aiNone ?></strong></div>
+        </div>
+    </section>
+<?php endif; ?>
     <div class="kpis">
         <div class="kpi"><p class="kpi-label">Keywords with an AI Overview</p><p class="kpi-value"><?= $view->e($pct($presentShare)) ?></p><p class="kpi-note"><?= $view->e($summary['present']) ?> of <?= $view->e($summary['keywords']) ?> keywords <?= $delta($presentShare, $previousPresent) ?></p></div>
         <div class="kpi"><p class="kpi-label">Your site cited</p><p class="kpi-value"><?= $view->e($pct($citedShare)) ?></p><p class="kpi-note">in <?= $view->e($summary['cited']) ?> of <?= $view->e($summary['present']) ?> AI Overviews <?= $delta($citedShare, $previousCited) ?></p></div>
@@ -91,10 +105,10 @@ $query = static fn(array $params): string => '?' . http_build_query(array_filter
                     <thead><tr><th scope="col">Keyword</th><th scope="col" class="num">Organic</th><th scope="col">AI Overview</th><th scope="col">Your citation</th><th scope="col">Competitors cited</th><th scope="col">Cited sources</th></tr></thead>
                     <tbody>
                         <?php foreach ($keywords as $row): ?>
-                            <?php $rivals = $competitorsIn($row->domains); ?>
+                            <?php $rivals = $competitorsIn($row->domains); $oPos = $row->organicPosition; $oPosClass = $oPos === null ? 'is-low' : ($oPos <= 3 ? 'is-top3' : ($oPos <= 10 ? 'is-top10' : ($oPos <= 20 ? 'is-page2' : 'is-low'))); ?>
                             <tr>
                                 <td><?= $view->e($row->keyword) ?></td>
-                                <td class="num"><?= $row->organicPosition !== null ? $view->e($row->organicPosition) : '—' ?></td>
+                                <td class="num"><?= $oPos !== null ? '<span class="overview-pos-pill ' . $oPosClass . '">' . $view->e($oPos) . '</span>' : '—' ?></td>
                                 <td><?= $row->present ? '<span class="badge badge-info">Shown</span>' : '<span class="muted">no</span>' ?></td>
                                 <td>
                                     <?php if ($row->ownPosition !== null): ?>

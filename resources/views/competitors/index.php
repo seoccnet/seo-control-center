@@ -40,7 +40,21 @@ $change = static function (?SeoControlCenter\Domain\Rankings\RankingDay $now, ?S
 
 <section class="card" id="research-competitor-comparison">
     <h2>Comparison</h2>
+    <?php
+    $maxCompVis = max([0.1, (float) ($latest?->visibility ?? 0.0), ...array_map(static fn(array $r): float => (float) ($r['day']?->visibility ?? 0.0), $rows)]);
+    $topComp = null;
+    foreach ($rows as $r) {
+        if ($r['day'] !== null && ($topComp === null || $r['day']->visibility > $topComp['day']->visibility)) {
+            $topComp = $r;
+        }
+    }
+    ?>
     <?php if ($latest !== null): ?>
+        <div class="overview-mini-stats" aria-label="Competitive visibility summary">
+            <div class="overview-mini-stat is-accent"><span class="overview-mini-label">Your visibility</span><strong class="overview-mini-value"><?= $view->e($visibility($latest)) ?></strong></div>
+            <div class="overview-mini-stat"><span class="overview-mini-label">Monitored competitors</span><strong class="overview-mini-value"><?= count($rows) ?></strong></div>
+            <?php if ($topComp !== null): ?><div class="overview-mini-stat"><span class="overview-mini-label">Top competitor</span><strong class="overview-mini-value"><?= $view->e($visibility($topComp['day'])) ?> <span class="overview-mini-sub"><?= $view->e($topComp['competitor']->domain) ?></span></strong></div><?php endif; ?>
+        </div>
         <p class="muted small">Check of <?= $view->e($latest->date) ?> (UTC, Google <?= $view->e($settings->device->value) ?>)<?= $compare !== null ? ', change since ' . $view->e($compare->date) : '' ?>. Only your tracked keywords are compared.</p>
     <?php endif; ?>
     <div class="table-scroll">
@@ -60,23 +74,24 @@ $change = static function (?SeoControlCenter\Domain\Rankings\RankingDay $now, ?S
                 </tr>
             </thead>
             <tbody>
+                <?php $ownVisW = $latest !== null ? min(100, (int) round(($latest->visibility / $maxCompVis) * 100)) : 0; ?>
                 <tr>
-                    <td><strong><?= $view->e($project->primaryDomain) ?></strong> <span class="muted small">you</span></td>
-                    <td><?= $view->e($visibility($latest)) ?></td>
+                    <td><strong><?= $view->e($project->primaryDomain) ?></strong> <span class="you">you</span></td>
+                    <td><?php if ($latest !== null): ?><span class="overview-bar-cell"><span><?= $view->e($visibility($latest)) ?></span><span class="overview-inline-bar" aria-hidden="true"><span class="overview-inline-bar-fill is-accent" style="width: <?= $ownVisW ?>%"></span></span></span><?php else: ?>—<?php endif; ?></td>
                     <td><?= $change($latest, $compare) ?></td>
-                    <td><?= $latest?->averagePosition !== null ? $view->e(number_format($latest->averagePosition, 1)) : '—' ?></td>
+                    <td><?= $latest?->averagePosition !== null ? '<span class="overview-pos-pill ' . ($latest->averagePosition <= 10 ? 'is-top10' : ($latest->averagePosition <= 20 ? 'is-page2' : 'is-low')) . '">' . $view->e(number_format($latest->averagePosition, 1)) . '</span>' : '—' ?></td>
                     <td><?= $latest !== null ? $view->e($latest->top3) : '—' ?></td>
                     <td><?= $latest !== null ? $view->e($latest->top10) : '—' ?></td>
                     <td>—</td><td>—</td><td>—</td>
                     <?php if ($canEdit): ?><td></td><?php endif; ?>
                 </tr>
                 <?php foreach ($rows as $row): ?>
-                    <?php $c = $row['competitor']; $d = $row['day']; ?>
+                    <?php $c = $row['competitor']; $d = $row['day']; $cVisW = $d !== null ? min(100, (int) round(($d->visibility / $maxCompVis) * 100)) : 0; ?>
                     <tr>
                         <td><a href="<?= $view->e($base) ?>/competitors/<?= $view->e($c->publicId) ?>"><?= $view->e($c->domain) ?></a></td>
-                        <td><?= $view->e($visibility($d)) ?></td>
+                        <td><?php if ($d !== null): ?><span class="overview-bar-cell"><span><?= $view->e($visibility($d)) ?></span><span class="overview-inline-bar" aria-hidden="true"><span class="overview-inline-bar-fill is-muted" style="width: <?= $cVisW ?>%"></span></span></span><?php else: ?>—<?php endif; ?></td>
                         <td><?= $change($d, $row['compare']) ?></td>
-                        <td><?= $d?->averagePosition !== null ? $view->e(number_format($d->averagePosition, 1)) : '—' ?></td>
+                        <td><?= $d?->averagePosition !== null ? '<span class="overview-pos-pill ' . ($d->averagePosition <= 10 ? 'is-top10' : ($d->averagePosition <= 20 ? 'is-page2' : 'is-low')) . '">' . $view->e(number_format($d->averagePosition, 1)) . '</span>' : '—' ?></td>
                         <td><?= $d !== null ? $view->e($d->top3) : '—' ?></td>
                         <td><?= $d !== null ? $view->e($d->top10) : '—' ?></td>
                         <td><?= $view->e($row['overlap']) ?></td>

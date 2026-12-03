@@ -111,12 +111,13 @@ $delta = static function (?int $now, ?int $before) use ($view): string {
             <table class="table table-dense">
                 <thead><tr><th scope="col">Domain</th><th scope="col" class="num">Rank</th><th scope="col" class="num">Referring domains</th><th scope="col" class="num">Backlinks</th><th scope="col" class="num">Nofollow domains</th><th scope="col" class="num">Spam score</th></tr></thead>
                 <tbody>
+                    <?php $maxRefDom = max([1, ...array_map(static fn($bp): int => (int) ($bp->referringDomains ?? 0), $profiles)]); ?>
                     <?php foreach ($profiles as $p): ?>
-                        <?php $before = $previous[$p->domain] ?? null; ?>
+                        <?php $before = $previous[$p->domain] ?? null; $rdW = $p->referringDomains !== null ? min(100, (int) round(($p->referringDomains / $maxRefDom) * 100)) : 0; $rkW = $p->rank !== null ? min(100, max(0, (int) $p->rank)) : 0; ?>
                         <tr>
                             <td><?= $view->e($p->domain) ?><?= $p->domain === $ownDomain ? ' <span class="badge badge-ok">You</span>' : '' ?></td>
-                            <td class="num"><?= $view->e($num($p->rank)) ?><?= $delta($p->rank, $before?->rank) ?></td>
-                            <td class="num"><?= $view->e($num($p->referringDomains)) ?><?= $delta($p->referringDomains, $before?->referringDomains) ?></td>
+                            <td class="num"><?php if ($p->rank !== null): ?><span class="overview-bar-cell"><span><?= $view->e($num($p->rank)) ?><?= $delta($p->rank, $before?->rank) ?></span><span class="overview-inline-bar" aria-hidden="true"><span class="overview-inline-bar-fill <?= $p->domain === $ownDomain ? 'is-accent' : 'is-muted' ?>" style="width: <?= $rkW ?>%"></span></span></span><?php else: ?>—<?php endif; ?></td>
+                            <td class="num"><?php if ($p->referringDomains !== null): ?><span class="overview-bar-cell"><span><?= $view->e($num($p->referringDomains)) ?><?= $delta($p->referringDomains, $before?->referringDomains) ?></span><span class="overview-inline-bar" aria-hidden="true"><span class="overview-inline-bar-fill <?= $p->domain === $ownDomain ? 'is-good' : 'is-violet' ?>" style="width: <?= $rdW ?>%"></span></span></span><?php else: ?>—<?php endif; ?></td>
                             <td class="num"><?= $view->e($num($p->backlinks)) ?></td>
                             <td class="num"><?= $p->nofollowDomains !== null && $p->referringDomains ? $view->e(round($p->nofollowDomains / $p->referringDomains * 100) . ' %') : '—' ?></td>
                             <td class="num"><?= $view->e($num($p->spamScore)) ?></td>

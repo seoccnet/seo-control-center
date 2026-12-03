@@ -195,17 +195,17 @@ if ($link !== null && $canImport) {
                 </div>
                 <?php if ($rows === []): ?>
                     <p class="muted">No rows imported for this range yet.</p>
-                <?php else: ?>
+                <?php else: $maxRowClicks = max([1, ...array_map(static fn($r): int => (int) $r->metrics->clicks, $rows)]); $maxRowImp = max([1, ...array_map(static fn($r): int => (int) $r->metrics->impressions, $rows)]); ?>
                     <div class="table-scroll"><table class="table table-dense numeric">
                             <thead><tr><th scope="col"><?= $view->e($column) ?></th><th scope="col">Clicks</th><th scope="col">Impr.</th><th scope="col">CTR</th><th scope="col">Pos.</th></tr></thead>
                             <tbody>
-                                <?php foreach ($rows as $row): ?>
+                                <?php foreach ($rows as $row): $cW = min(100, (int) round(($row->metrics->clicks / $maxRowClicks) * 100)); $iW = min(100, (int) round(($row->metrics->impressions / $maxRowImp) * 100)); $pos = $row->metrics->position; $posClass = $pos <= 3 ? 'is-top3' : ($pos <= 10 ? 'is-top10' : ($pos <= 20 ? 'is-page2' : 'is-low')); ?>
                                     <tr>
                                         <td class="key-cell"><?php if ($isUrl && preg_match('#^https?://#i', $row->key) === 1): ?><a href="<?= $view->e($row->key) ?>" rel="noopener noreferrer" target="_blank"><?= $view->e(preg_replace('#^https?://[^/]+#', '', $row->key) ?: '/') ?></a><?php else: ?><?= $view->e($column === 'Country' ? strtoupper($row->key) : $row->key) ?><?php endif; ?></td>
-                                        <td><?= $view->e($num($row->metrics->clicks)) ?></td>
-                                        <td><?= $view->e($num($row->metrics->impressions)) ?></td>
+                                        <td><span class="overview-bar-cell"><span><?= $view->e($num($row->metrics->clicks)) ?></span><span class="overview-inline-bar" aria-hidden="true"><span class="overview-inline-bar-fill is-accent" style="width: <?= $cW ?>%"></span></span></span></td>
+                                        <td><span class="overview-bar-cell"><span><?= $view->e($num($row->metrics->impressions)) ?></span><span class="overview-inline-bar" aria-hidden="true"><span class="overview-inline-bar-fill is-violet" style="width: <?= $iW ?>%"></span></span></span></td>
                                         <td><?= $view->e($pct($row->metrics->ctr())) ?></td>
-                                        <td><?= $view->e(number_format($row->metrics->position, 1)) ?></td>
+                                        <td><span class="overview-pos-pill <?= $posClass ?>"><?= $view->e(number_format($pos, 1)) ?></span></td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>
@@ -233,17 +233,17 @@ if ($link !== null && $canImport) {
                 </div>
                 <?php if ($rows === []): ?>
                     <p class="muted">No rows imported for this range yet.</p>
-                <?php else: ?>
+                <?php else: $maxRowClicks = max([1, ...array_map(static fn($r): int => (int) $r->metrics->clicks, $rows)]); $maxRowImp = max([1, ...array_map(static fn($r): int => (int) $r->metrics->impressions, $rows)]); ?>
                     <div class="table-scroll"><table class="table table-dense numeric">
                             <thead><tr><th scope="col"><?= $view->e($column) ?></th><th scope="col">Clicks</th><th scope="col">Impr.</th><th scope="col">CTR</th><th scope="col">Pos.</th></tr></thead>
                             <tbody>
-                                <?php foreach ($rows as $row): ?>
+                                <?php foreach ($rows as $row): $cW = min(100, (int) round(($row->metrics->clicks / $maxRowClicks) * 100)); $iW = min(100, (int) round(($row->metrics->impressions / $maxRowImp) * 100)); $pos = $row->metrics->position; $posClass = $pos <= 3 ? 'is-top3' : ($pos <= 10 ? 'is-top10' : ($pos <= 20 ? 'is-page2' : 'is-low')); ?>
                                     <tr>
                                         <td class="key-cell"><?php if ($isUrl && preg_match('#^https?://#i', $row->key) === 1): ?><a href="<?= $view->e($row->key) ?>" rel="noopener noreferrer" target="_blank"><?= $view->e(preg_replace('#^https?://[^/]+#', '', $row->key) ?: '/') ?></a><?php else: ?><?= $view->e($column === 'Country' ? strtoupper($row->key) : $row->key) ?><?php endif; ?></td>
-                                        <td><?= $view->e($num($row->metrics->clicks)) ?></td>
-                                        <td><?= $view->e($num($row->metrics->impressions)) ?></td>
+                                        <td><span class="overview-bar-cell"><span><?= $view->e($num($row->metrics->clicks)) ?></span><span class="overview-inline-bar" aria-hidden="true"><span class="overview-inline-bar-fill is-accent" style="width: <?= $cW ?>%"></span></span></span></td>
+                                        <td><span class="overview-bar-cell"><span><?= $view->e($num($row->metrics->impressions)) ?></span><span class="overview-inline-bar" aria-hidden="true"><span class="overview-inline-bar-fill is-violet" style="width: <?= $iW ?>%"></span></span></span></td>
                                         <td><?= $view->e($pct($row->metrics->ctr())) ?></td>
-                                        <td><?= $view->e(number_format($row->metrics->position, 1)) ?></td>
+                                        <td><span class="overview-pos-pill <?= $posClass ?>"><?= $view->e(number_format($pos, 1)) ?></span></td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>

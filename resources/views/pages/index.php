@@ -39,11 +39,12 @@ echo $view->partial('partials/project-header', ['project' => $project, 'active' 
     <div class="table-scroll"><table class="table table-dense" data-no-table-controls>
         <thead><tr><th scope="col">URL</th><th scope="col">Google clicks</th><th scope="col">Bing clicks</th><th scope="col">Google impressions</th></tr></thead>
         <tbody>
-        <?php foreach ($rows as $row): ?>
+        <?php $maxPgClicks = max([1, ...array_map(static fn($r): int => (int) ($r->google?->clicks ?? 0), $rows)]); $maxPgImp = max([1, ...array_map(static fn($r): int => (int) ($r->google?->impressions ?? 0), $rows)]); ?>
+        <?php foreach ($rows as $row): $gCW = $row->google !== null ? min(100, (int) round(($row->google->clicks / $maxPgClicks) * 100)) : 0; $gIW = $row->google !== null ? min(100, (int) round(($row->google->impressions / $maxPgImp) * 100)) : 0; ?>
             <tr><td><a href="<?= $view->e($base . '/details?url=' . rawurlencode($row->url)) ?>"><?= $view->e($row->url) ?></a></td>
-                <td><?= $row->google !== null ? $view->e(number_format($row->google->clicks)) : '—' ?></td>
+                <td><?php if ($row->google !== null): ?><span class="overview-bar-cell"><span><?= $view->e(number_format($row->google->clicks)) ?></span><span class="overview-inline-bar" aria-hidden="true"><span class="overview-inline-bar-fill is-accent" style="width: <?= $gCW ?>%"></span></span></span><?php else: ?>—<?php endif; ?></td>
                 <td><?= $row->bing !== null ? $view->e(number_format($row->bing->clicks)) : '—' ?></td>
-                <td><?= $row->google !== null ? $view->e(number_format($row->google->impressions)) : '—' ?></td></tr>
+                <td><?php if ($row->google !== null): ?><span class="overview-bar-cell"><span><?= $view->e(number_format($row->google->impressions)) ?></span><span class="overview-inline-bar" aria-hidden="true"><span class="overview-inline-bar-fill is-violet" style="width: <?= $gIW ?>%"></span></span></span><?php else: ?>—<?php endif; ?></td></tr>
         <?php endforeach; ?>
         <?php if ($rows === []): ?><tr><td colspan="4"><?= $search !== '' ? 'No URLs match this search. Change or reset the filters.' : 'No URLs yet. Import search data or run a site audit to discover pages.' ?></td></tr><?php endif; ?>
         </tbody>
@@ -83,8 +84,8 @@ echo $view->partial('partials/project-header', ['project' => $project, 'active' 
     <?php foreach ($cannibalization as $group): ?>
         <h3><?= $view->e($group['query']) ?></h3>
         <div class="table-scroll"><table class="table table-dense"><thead><tr><th scope="col">Competing URL</th><th scope="col">Clicks</th><th scope="col">Impressions</th><th scope="col">Average position</th><th scope="col">Impression share</th></tr></thead><tbody>
-        <?php foreach ($group['pages'] as $candidate): ?>
-            <tr><td><a href="<?= $view->e($base . '/details?url=' . rawurlencode($candidate['url'])) ?>"><?= $view->e($candidate['url']) ?></a></td><td><?= $view->e($candidate['clicks']) ?></td><td><?= $view->e($candidate['impressions']) ?></td><td><?= $view->e(number_format($candidate['position'], 1)) ?></td><td><?= $view->e(number_format($candidate['share'] * 100, 1)) ?>%</td></tr>
+        <?php foreach ($group['pages'] as $candidate): $cPos = $candidate['position']; $cPosClass = $cPos <= 3 ? 'is-top3' : ($cPos <= 10 ? 'is-top10' : ($cPos <= 20 ? 'is-page2' : 'is-low')); $shareW = min(100, (int) round($candidate['share'] * 100)); ?>
+            <tr><td><a href="<?= $view->e($base . '/details?url=' . rawurlencode($candidate['url'])) ?>"><?= $view->e($candidate['url']) ?></a></td><td><?= $view->e($candidate['clicks']) ?></td><td><?= $view->e($candidate['impressions']) ?></td><td><span class="overview-pos-pill <?= $cPosClass ?>"><?= $view->e(number_format($cPos, 1)) ?></span></td><td><span class="overview-bar-cell"><span><?= $view->e(number_format($candidate['share'] * 100, 1)) ?>%</span><span class="overview-inline-bar" aria-hidden="true"><span class="overview-inline-bar-fill is-accent" style="width: <?= $shareW ?>%"></span></span></span></td></tr>
         <?php endforeach; ?></tbody></table></div>
     <?php endforeach; ?>
     <?php if ($queryPageSpan !== null && $cannibalization === []): ?><p>No candidates in the imported data.</p><?php endif; ?>

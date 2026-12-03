@@ -113,7 +113,22 @@ if ($canManage && $settings->enabled && $providerAvailable && $keywordCount > 0)
         <p class="muted">Rankings appear here after the first check<?= $settings->enabled ? ', which runs in the background within the next few minutes' : '. Switch tracking on to start' ?>.</p>
     </section>
 <?php else: ?>
-<?= $view->partial('partials/insight-bars',['title'=>'Where your keywords rank','eyebrow'=>'Ranking coverage','note'=>'Exclusive groups from the latest recorded check. Outside the top 10 includes keywords not found in the checked results.','bars'=>[['label'=>'Positions 1–3','value'=>$latest->top3],['label'=>'Positions 4–10','value'=>max(0,$latest->top10-$latest->top3)],['label'=>'Outside top 10 or not found','value'=>max(0,$latest->keywords-$latest->top10)]]]) ?>
+<?php $rTop3 = $latest->top3; $rTop4to10 = max(0, $latest->top10 - $latest->top3); $rOutside = max(0, $latest->keywords - $latest->top10); ?>
+<?php if ($latest->keywords > 0): ?>
+<section class="card">
+    <div class="card-header"><div><p class="portfolio-eyebrow">Ranking coverage</p><h2>Where your keywords rank</h2></div><span class="muted small"><?= number_format($latest->keywords) ?> checked keywords</span></div>
+    <div class="overview-stacked-bar" aria-hidden="true">
+        <?php if ($rTop3 > 0): ?><span class="overview-stacked-seg is-good" style="width: <?= number_format(($rTop3 / $latest->keywords) * 100, 2, '.', '') ?>%" title="Positions 1–3: <?= $rTop3 ?>"></span><?php endif; ?>
+        <?php if ($rTop4to10 > 0): ?><span class="overview-stacked-seg is-accent" style="width: <?= number_format(($rTop4to10 / $latest->keywords) * 100, 2, '.', '') ?>%" title="Positions 4–10: <?= $rTop4to10 ?>"></span><?php endif; ?>
+        <?php if ($rOutside > 0): ?><span class="overview-stacked-seg is-dim" style="width: <?= number_format(($rOutside / $latest->keywords) * 100, 2, '.', '') ?>%" title="Outside top 10 or not found: <?= $rOutside ?>"></span><?php endif; ?>
+    </div>
+    <div class="overview-mini-stats">
+        <div class="overview-mini-stat is-good"><span class="overview-mini-label"><span class="overview-rank-swatch is-good" aria-hidden="true"></span>Positions 1–3</span><strong class="overview-mini-value"><?= $rTop3 ?> <span class="overview-mini-sub"><?= number_format(($rTop3 / $latest->keywords) * 100, 1) ?> %</span></strong></div>
+        <div class="overview-mini-stat is-accent"><span class="overview-mini-label"><span class="overview-rank-swatch is-accent" aria-hidden="true"></span>Positions 4–10</span><strong class="overview-mini-value"><?= $rTop4to10 ?> <span class="overview-mini-sub"><?= number_format(($rTop4to10 / $latest->keywords) * 100, 1) ?> %</span></strong></div>
+        <div class="overview-mini-stat"><span class="overview-mini-label"><span class="overview-rank-swatch is-dim" aria-hidden="true"></span>Outside top 10</span><strong class="overview-mini-value"><?= $rOutside ?> <span class="overview-mini-sub"><?= number_format(($rOutside / $latest->keywords) * 100, 1) ?> %</span></strong></div>
+    </div>
+</section>
+<?php endif; ?>
     <div class="stat-grid">
         <?php
         $since = $compare !== null ? 'vs ' . $compare->date : '';
@@ -203,13 +218,14 @@ if ($canManage && $settings->enabled && $providerAvailable && $keywordCount > 0)
                     </tr>
                 </thead>
                 <tbody>
-                    <?php foreach ($keywords as $k): ?>
+                    <?php $maxKwVol = max([1, ...array_map(static fn($kw): int => (int) ($kw->searchVolume ?? 0), $keywords)]); ?>
+                    <?php foreach ($keywords as $k): $kPosClass = $k->position === null ? 'is-low' : ($k->position <= 3 ? 'is-top3' : ($k->position <= 10 ? 'is-top10' : ($k->position <= 20 ? 'is-page2' : 'is-low'))); $kVolW = $k->searchVolume !== null ? min(100, (int) round(($k->searchVolume / $maxKwVol) * 100)) : 0; ?>
                         <tr>
                             <td><a href="<?= $view->e($base) ?>/rankings/<?= $view->e($k->publicId) ?>"><?= $view->e($k->keyword) ?></a> <span class="muted small"><?= $view->e($k->locale->label()) ?></span></td>
-                            <td><?= $k->checkedOn === null ? '<span class="muted">not checked</span>' : $view->e($position($k->position)) ?></td>
+                            <td><?= $k->checkedOn === null ? '<span class="muted">not checked</span>' : '<span class="overview-pos-pill ' . $kPosClass . '">' . $view->e($position($k->position)) . '</span>' ?></td>
                             <td><?= $k->change() !== null ? $delta($k->change(), $moveText($k->change()), $k->change() > 0) : '—' ?></td>
                             <td><?= $k->bestPosition !== null ? $view->e($k->bestPosition) : '—' ?></td>
-                            <td><?= $k->searchVolume !== null ? $view->e(number_format($k->searchVolume)) : '—' ?></td>
+                            <td><?php if ($k->searchVolume !== null): ?><span class="overview-bar-cell"><span><?= $view->e(number_format($k->searchVolume)) ?></span><span class="overview-inline-bar" aria-hidden="true"><span class="overview-inline-bar-fill is-violet" style="width: <?= $kVolW ?>%"></span></span></span><?php else: ?>—<?php endif; ?></td>
                             <td class="muted small"><?= $k->url !== null ? $view->e(mb_strimwidth((string) (parse_url($k->url, PHP_URL_PATH) ?: '/'), 0, 60, '…')) : '—' ?></td>
                             <td class="muted small"><?= $view->e(implode(', ', array_map(static fn(string $f): string => $featureLabels[$f] ?? str_replace('_', ' ', $f), $k->features))) ?></td>
                         </tr>

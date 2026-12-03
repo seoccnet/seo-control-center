@@ -167,14 +167,15 @@ $competitionLabels = ['low' => 'Low', 'medium' => 'Medium', 'high' => 'High'];
                     </tr>
                 </thead>
                 <tbody>
+                    <?php $maxListVol = max([1, ...array_map(static fn($kw): int => (int) ($kw->metrics?->searchVolume ?? 0), $keywords)]); ?>
                     <?php foreach ($keywords as $keyword): ?>
-                        <?php $m = $keyword->metrics; ?>
+                        <?php $m = $keyword->metrics; $vW = $m?->searchVolume !== null ? min(100, (int) round(($m->searchVolume / $maxListVol) * 100)) : 0; $compLevel = $m?->competitionLevel ?? ''; $compClass = $compLevel === 'low' ? 'delta-good' : ($compLevel === 'high' ? 'delta-bad' : 'is-flat'); ?>
                         <tr>
                             <td><?= $view->e($keyword->keyword) ?><br><a class="small" href="<?= $view->e($base . '/content-briefs/new?' . http_build_query(['keyword_id' => $keyword->publicId])) ?>">Create content brief</a></td>
                             <td class="muted"><?= $view->e($keyword->locale->label()) ?></td>
-                            <td><?= $m === null ? '<span class="muted">pending</span>' : ($m->searchVolume === null ? '<span class="muted">no data</span>' : $view->e(number_format($m->searchVolume))) ?></td>
+                            <td><?php if ($m === null): ?><span class="muted">pending</span><?php elseif ($m->searchVolume === null): ?><span class="muted">no data</span><?php else: ?><span class="overview-bar-cell"><span><?= $view->e(number_format($m->searchVolume)) ?></span><span class="overview-inline-bar" aria-hidden="true"><span class="overview-inline-bar-fill is-violet" style="width: <?= $vW ?>%"></span></span></span><?php endif; ?></td>
                             <td><?= $m?->cpc !== null ? $view->e(number_format($m->cpc, 2)) : '—' ?></td>
-                            <td><?= $m?->competition !== null ? $view->e(($competitionLabels[$m->competitionLevel ?? ''] ?? '') . ' ' . $m->competition) : '—' ?></td>
+                            <td><?= $m?->competition !== null ? '<span class="overview-delta-pill ' . $compClass . '">' . $view->e(trim(($competitionLabels[$compLevel] ?? '') . ' ' . $m->competition)) . '</span>' : '—' ?></td>
                             <td class="muted"><?= $keyword->metricsFetchedAt !== null ? $view->e(substr($keyword->metricsFetchedAt, 0, 10)) : '—' ?></td>
                             <?php if ($canEdit): ?>
                                 <td>

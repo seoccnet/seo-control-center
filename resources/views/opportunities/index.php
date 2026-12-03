@@ -41,6 +41,9 @@ $riskLabels = ['high' => 'High zero-click risk', 'medium' => 'Medium zero-click 
 
 <section id="opportunity-findings" class="opportunity-section" aria-labelledby="opportunity-findings-title">
 <div class="section-header"><div><p class="portfolio-eyebrow">Review &amp; act</p><h2 id="opportunity-findings-title"><?= $view->e($statusLabels[$status] ?? 'Open') ?> findings</h2><p class="muted small">Use the scores and evidence to decide where to focus next.</p></div></div>
+<?php $statusTotal = array_sum($statusCounts); if ($statusTotal > 0): $statusSegClasses = ['open' => 'is-accent', 'done' => 'is-good', 'resolved' => 'is-good', 'snoozed' => 'is-violet', 'dismissed' => 'is-dim']; ?>
+<div class="overview-stacked-bar" aria-hidden="true"><?php foreach ($statusLabels as $key => $label): $cnt = (int) ($statusCounts[$key] ?? 0); if ($cnt <= 0) continue; ?><span class="overview-stacked-seg <?= $statusSegClasses[$key] ?? 'is-dim' ?>" style="width: <?= number_format(($cnt / $statusTotal) * 100, 2, '.', '') ?>%" title="<?= $view->e($label . ': ' . $cnt) ?>"></span><?php endforeach; ?></div>
+<?php endif; ?>
 <nav class="insight-segments" aria-label="Status">
     <?php foreach ($statusLabels as $key => $label): ?>
         <a class="chip" href="<?= $view->e($self . $query([...$filterQuery, 'status' => $key !== 'open' ? $key : null, 'type' => $type?->value])) ?>"<?= $key === $status ? ' aria-current="true"' : '' ?>><?= $view->e($label) ?> (<?= $view->e($statusCounts[$key] ?? 0) ?>)</a>
