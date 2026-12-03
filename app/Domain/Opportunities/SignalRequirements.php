@@ -18,7 +18,7 @@ final class SignalRequirements
         $sample = match (true) {
             $type === 'traffic_decline' && str_starts_with($subject, 'surface:') => null,
             $type === 'traffic_decline' => 'google_page_sample',
-            in_array($type, ['low_ctr', 'content_gap', 'quick_win', 'click_erosion'], true) && str_starts_with($subject, 'query:') => 'query_sample',
+            in_array($type, ['low_ctr', 'content_gap', 'quick_win', 'click_erosion', 'emerging_query'], true) && str_starts_with($subject, 'query:') => 'query_sample',
             in_array($type, ['low_ctr', 'traffic_decline'], true) && str_starts_with($subject, 'page:') => 'page_sample',
             default => null,
         };
@@ -91,6 +91,7 @@ final class SignalRequirements
                 default => ['indexing', 'inspection:' . hash('sha256', substr($subject, strlen('indexing:')))],
             },
             'internal_links' => ['internal_links', 'search_console'],
+            'emerging_query' => ['search_console'],
             default => [],
         };
     }

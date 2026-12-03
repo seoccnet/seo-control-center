@@ -133,6 +133,24 @@ interface SiteAuditRepository
     public function links(int $auditId): array;
 
     /**
+     * Every internal link with what kind of link it is (#31), so the link graph
+     * can be weighted: a footer menu is not worth a link in the text. An audit
+     * crawled before classes were stored answers nulls, which weigh as unknown.
+     *
+     * @return list<array{0: int, 1: int, 2: ?string, 3: ?string, 4: bool}> from page ID, to page ID, link class, place, rel=nofollow
+     */
+    public function linkClasses(int $auditId): array;
+
+    /**
+     * Internal links the source pages marked rel="nofollow" (#31), grouped by the
+     * page that carries them, so the audit can flag them. Empty for audits
+     * crawled before the attribute was recorded.
+     *
+     * @return array<int, list<string>> source page ID => target URLs, in URL order
+     */
+    public function nofollowLinks(int $auditId): array;
+
+    /**
      * @return list<AuditPage> fetched pages in URL order
      */
     public function pages(int $auditId, int $offset, int $limit): array;

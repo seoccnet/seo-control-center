@@ -91,12 +91,26 @@ final readonly class OpportunityAnalyzer
                 $contextual = $context->assess($opportunity);
                 array_push($sources, ...$contextual['sources']);
                 $decision = $bid->assess($opportunity);
-                $valuation = $value->assess($opportunity, $decision['business'] ?? null);
-                array_push($sources, ...$valuation['sources']);
                 $risk = $zeroClick->assess($opportunity);
                 array_push($sources, ...($risk['sources'] ?? []));
+                $damping = self::damping($opportunity, $decision, $risk);
+                $opportunity = $opportunity->withEstimatedClicks($damping['clicks']);
+                $valuation = $value->assess($opportunity, $decision['business'] ?? null);
+                array_push($sources, ...$valuation['sources']);
                 $assessment = $confidence->assess($opportunity, $sources);
                 $assessment['score'] = max(0, min(100, $assessment['score'] + $contextual['adjustment'] + ($risk['adjustment'] ?? 0)));
+                // #29: on a turbulent day most keywords moved at once, so a single
+                // keyword's drop is weak evidence about that page.
+                $volatilityPenalty = in_array($opportunity->type->value, ['ranking_decline', 'traffic_decline'], true)
+                    ? \SeoControlCenter\Domain\Rankings\Volatility::confidencePenalty($signals->volatility)
+                    : 0;
+                $volatilityEvidence = $volatilityPenalty !== 0
+                    ? [['label' => 'Ranking volatility', 'value' => sprintf('%s on the latest check: confidence %d, because a drop on a day when most keywords moved says little about one page. Source: Rankings → Volatility.', ucfirst($signals->volatility), $volatilityPenalty)]]
+                    : [];
+                if ($volatilityPenalty !== 0) {
+                    $assessment['score'] = max(0, min(100, $assessment['score'] + $volatilityPenalty));
+                    $assessment['reasons'][] = sprintf('ranking volatility %s %d', $signals->volatility, $volatilityPenalty);
+                }
                 if ($risk !== null && $risk['adjustment'] < 0) {
                     $assessment['reasons'][] = sprintf('zero-click risk %s %d', $risk['level'], $risk['adjustment']);
                 }
@@ -109,7 +123,7 @@ final readonly class OpportunityAnalyzer
                 if (!\SeoControlCenter\Domain\Opportunities\SignalCoverage::complete($signals->coverage, $sources)) {
                     continue;
                 }
-                $detected[] = new \SeoControlCenter\Domain\Opportunities\Opportunity($opportunity->type, $opportunity->subject, $opportunity->title, $opportunity->explanation, [...$opportunity->evidence, ...$work['evidence'], ...$contextual['evidence'], ...$valuation['evidence'], ...($risk['evidence'] ?? []), ...($decision['evidence'] ?? []), ...$topic, ['label' => 'Confidence', 'value' => $assessment['score'] . ': ' . implode('; ', $assessment['reasons'])], ['label' => 'Required sources', 'value' => implode(', ', $sources)], ['label' => 'Priority calculation', 'value' => $valuation['impact'] . ' impact × ' . $assessment['score'] . ' confidence / 100 / ' . $work['effort'] . ' effort = ' . \SeoControlCenter\Domain\Opportunities\Opportunity::priorityOf($valuation['impact'], $assessment['score'], $work['effort']) . '; prerequisites are presented before dependent work']], $valuation['impact'], $assessment['score'], $work['effort'], $opportunity->estimatedClicks, $opportunity->urlsTouched, $opportunity->rawEstimatedClicks);
+                $detected[] = new \SeoControlCenter\Domain\Opportunities\Opportunity($opportunity->type, $opportunity->subject, $opportunity->title, $opportunity->explanation, [...$opportunity->evidence, ...$damping['evidence'], ...$volatilityEvidence, ...$work['evidence'], ...$contextual['evidence'], ...$valuation['evidence'], ...($risk['evidence'] ?? []), ...($decision['evidence'] ?? []), ...$topic, ['label' => 'Confidence', 'value' => $assessment['score'] . ': ' . implode('; ', $assessment['reasons'])], ['label' => 'Required sources', 'value' => implode(', ', $sources)], ['label' => 'Priority calculation', 'value' => $valuation['impact'] . ' impact × ' . $assessment['score'] . ' confidence / 100 / ' . \SeoControlCenter\Domain\Opportunities\Opportunity::effortDivisor($work['effort']) . ' effort = ' . \SeoControlCenter\Domain\Opportunities\Opportunity::priorityOf($valuation['impact'], $assessment['score'], $work['effort']) . '; prerequisites are presented before dependent work']], $valuation['impact'], $assessment['score'], $work['effort'], $opportunity->estimatedClicks, $opportunity->urlsTouched, $opportunity->rawEstimatedClicks);
             }
         }
         $result = $this->opportunities->sync($projectId, $detected, [], $signals->coverage);
@@ -124,6 +138,53 @@ final readonly class OpportunityAnalyzer
         }
 
         return $result;
+    }
+
+    /**
+     * How much of a click estimate is realistic (#27), as an estimate with its
+     * reasons. Three things the project's own data already knows: rankability
+     * (BID's D), whether a results page answers the question (zero-click
+     * compression), and whether a copy change can win at all when Google ranks
+     * another page format. Applied to the estimate itself, so the impact, the
+     * priority and the number a person reads cannot disagree.
+     *
+     * @param array<string, mixed>|null $decision BidModel::assess()
+     * @param array<string, mixed>|null $risk ZeroClickModel::assess()
+     * @return array{clicks: ?float, evidence: list<array{label: string, value: string}>}
+     */
+    private static function damping(\SeoControlCenter\Domain\Opportunities\Opportunity $opportunity, ?array $decision, ?array $risk): array
+    {
+        if ($opportunity->estimatedClicks === null) {
+            return ['clicks' => null, 'evidence' => []];
+        }
+        $winnability = is_array($decision) && is_float($decision['winnability'] ?? null) ? $decision['winnability'] : 1.0;
+        $formatFit = is_array($decision) ? ($decision['format_fit'] ?? null) : null;
+        $formatPenalty = $formatFit === 1 && in_array($opportunity->type->value, ['quick_win', 'low_ctr'], true)
+            ? \SeoControlCenter\Domain\Opportunities\BidModel::FORMAT_MISMATCH
+            : 1.0;
+        $compression = is_array($risk) && is_float($risk['compression'] ?? null) ? $risk['compression'] : 1.0;
+        $clicks = max(0.0, $opportunity->estimatedClicks * $winnability * $formatPenalty * $compression);
+        $evidence = [];
+        if ($winnability < 1.0) {
+            $tooHard = is_array($decision) && ($decision['too_hard'] ?? false) === true;
+            $evidence[] = ['label' => 'Winnability', 'value' => sprintf(
+                'Rankability %s: the click estimate is multiplied by %.2f (D 3 → 1.00, D 2 → 0.75, D 1 → 0.40, D 0 → 0.25%s).',
+                $tooHard ? 'is below what this search needs' : 'limits what this search can deliver',
+                $winnability,
+                $tooHard ? ', too hard → 0.15' : '',
+            )];
+        }
+        if ($formatPenalty < 1.0) {
+            $evidence[] = ['label' => 'Format penalty', 'value' => sprintf('This copy change cannot win while Google ranks another page format, so the estimate is halved (×%.2f). The structural fix is the format-mismatch finding for this page.', $formatPenalty)];
+        }
+        if ($compression < 1.0) {
+            $evidence[] = ['label' => 'Zero-click compression', 'value' => sprintf('The results page answers this search, so fewer searchers click: the estimate is multiplied by %.2f.', $compression)];
+        }
+        if ($evidence !== []) {
+            $evidence[] = ['label' => 'Realistic estimate', 'value' => sprintf('%.1f monthly clicks, down from the raw %.1f; the reduction is an estimate from stored data, not a measured loss.', $clicks, $opportunity->estimatedClicks)];
+        }
+
+        return ['clicks' => $clicks, 'evidence' => $evidence];
     }
 
     /**

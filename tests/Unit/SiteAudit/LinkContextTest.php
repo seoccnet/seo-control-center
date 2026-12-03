@@ -21,14 +21,23 @@ final class LinkContextTest extends TestCase
             . '<footer><a href="/about">About us</a></footer></body></html>';
         $page = HtmlPage::parse($html, 'https://shop.test/guide');
 
-        self::assertSame(['anchor' => 'sunflower seeds', 'place' => 'body', 'context' => 'Growing sunflowers outdoors is easy if you pick the right sunflower seeds and start early in spring.', 'class' => 'editorial', 'confidence' => 'high', 'signal' => 'inside a paragraph of text'], $page->linkContexts['https://shop.test/seeds'], 'The body link wins over the earlier menu link.');
-        self::assertSame(['anchor' => 'About', 'place' => 'nav', 'context' => null, 'class' => 'template', 'confidence' => 'high', 'signal' => 'page region: nav'], $page->linkContexts['https://shop.test/about']);
+        self::assertSame(['anchor' => 'sunflower seeds', 'place' => 'body', 'context' => 'Growing sunflowers outdoors is easy if you pick the right sunflower seeds and start early in spring.', 'nofollow' => false, 'class' => 'editorial', 'confidence' => 'high', 'signal' => 'inside a paragraph of text'], $page->linkContexts['https://shop.test/seeds'], 'The body link wins over the earlier menu link.');
+        self::assertSame(['anchor' => 'About', 'place' => 'nav', 'context' => null, 'nofollow' => false, 'class' => 'template', 'confidence' => 'high', 'signal' => 'page region: nav'], $page->linkContexts['https://shop.test/about']);
         self::assertSame('Photo of blossoms', $page->linkContexts['https://shop.test/photo']['anchor'], 'An image link takes its alt text.');
         self::assertSame('nav', $page->linkContexts['https://shop.test/menu']['place'], 'role="navigation" counts as a menu.');
         self::assertSame([
             'Growing sunflowers outdoors is easy if you pick the right sunflower seeds and start early in spring.',
             'Organic seeds give you strong plants, which most home growers in colder climates prefer.',
         ], $page->paragraphs, 'Short items and asides are not paragraphs.');
+    }
+
+    /** #31: rel="nofollow" on an internal link is recorded with the link, whatever its class. */
+    public function testInternalNofollowIsRecordedWithTheLink(): void
+    {
+        $page = HtmlPage::parse('<p>Read our <a href="/price" rel="nofollow">price list</a> and the <a href="/guide" rel="noopener">guide</a>.</p>', 'https://shop.test/');
+
+        self::assertTrue($page->linkContexts['https://shop.test/price']['nofollow'], 'rel="nofollow" is what matters.');
+        self::assertFalse($page->linkContexts['https://shop.test/guide']['nofollow'], 'rel="noopener" is not nofollow.');
     }
 
     public function testLongParagraphsAreCutAroundTheAnchor(): void

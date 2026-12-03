@@ -34,6 +34,8 @@ final readonly class CompetitorWatchService
     private const int CHANGES = 1000;
     private const int DISPATCH = 500;
 
+    public const float MIN_COVERAGE = 0.5;
+
     public function __construct(
         private CompetitorWatchRepository $watch,
         private CompetitorRepository $competitors,
@@ -152,7 +154,15 @@ final readonly class CompetitorWatchService
     }
 
     /**
-     * Tracked keywords whose words all appear in the URL's path.
+     * Tracked keywords whose words appear in the URL's path.
+     *
+     * Requiring every word kept the list honest but missed most editorial URLs:
+     * a rival's "/blog/best-red-shoes-2026" never matched "red running shoes",
+     * so launches on the money topics were not flagged. A keyword now counts
+     * when at least MIN_COVERAGE of its own words are in the path, best matches
+     * first. Coverage is used rather than a strict Jaccard over the whole path
+     * because a long slug ("best-red-shoes-2026-guide") would drag the union
+     * down until a real match scored below any useful threshold.
      *
      * @param list<string> $keywords
      * @return list<string> at most three
@@ -164,18 +174,38 @@ final readonly class CompetitorWatchService
         if ($tokens === []) {
             return [];
         }
-        $found = [];
-        foreach ($keywords as $keyword) {
-            $words = array_values(array_filter(preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($keyword), -1, PREG_SPLIT_NO_EMPTY) ?: [], static fn(string $w): bool => mb_strlen($w) >= 3 || ctype_digit($w)));
-            if ($words !== [] && array_diff($words, array_keys($tokens)) === []) {
-                $found[] = $keyword;
-                if (count($found) >= 3) {
-                    break;
-                }
+        $scored = [];
+        foreach ($keywords as $index => $keyword) {
+            $words = self::words($keyword);
+            if ($words === []) {
+                continue;
             }
+            $found = array_filter($words, static fn(string $word): bool => isset($tokens[$word]));
+            $coverage = count($found) / count($words);
+            // Half the words is not enough for a two-word keyword: "blue shoes"
+            // would match a red-shoes URL on the word shoes alone.
+            if ($coverage < self::MIN_COVERAGE || (count($words) > 1 && count($found) < 2)) {
+                continue;
+            }
+            // Most of the keyword first, then the longer keyword, then the caller's order.
+            $scored[] = ['keyword' => $keyword, 'coverage' => $coverage, 'words' => count($words), 'index' => $index];
         }
+        usort($scored, static fn(array $a, array $b): int => [$b['coverage'], $b['words'], $a['index']] <=> [$a['coverage'], $a['words'], $b['index']]);
 
-        return $found;
+        return array_slice(array_column($scored, 'keyword'), 0, 3);
+    }
+
+    /**
+     * The words of a keyword that can appear in a slug: three letters or more, or digits.
+     *
+     * @return list<string>
+     */
+    private static function words(string $keyword): array
+    {
+        return array_values(array_filter(
+            preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($keyword), -1, PREG_SPLIT_NO_EMPTY) ?: [],
+            static fn(string $word): bool => mb_strlen($word) >= 3 || ctype_digit($word),
+        ));
     }
 
     private function today(): string

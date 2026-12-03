@@ -67,6 +67,10 @@ enum IssueType: string
     case LegacyImageFormat = 'legacy_image_format';
     case ImageMissingDimensions = 'image_missing_dimensions';
     case LazyMainImage = 'lazy_main_image';
+    // Internal links (1.8.x).
+    case InternalNofollow = 'internal_nofollow';
+    case CanonicalBroken = 'canonical_broken';
+    case CanonicalChain = 'canonical_chain';
 
     public function severity(): string
     {
@@ -76,7 +80,8 @@ enum IssueType: string
             self::DuplicateDescription, self::MissingH1, self::SlowPage, self::LargePage,
             self::BrokenAsset, self::BrokenExternalLink, self::MixedContent, self::FetchRefused,
             self::HreflangInvalidCode, self::HreflangConflict, self::HreflangNoReturn, self::HreflangBadTarget,
-            self::InvalidStructuredData, self::SitemapBroken, self::SitemapRedirect, self::SitemapNotIndexable, self::LargeImage => 'warning',
+            self::InvalidStructuredData, self::SitemapBroken, self::SitemapRedirect, self::SitemapNotIndexable, self::LargeImage,
+            self::CanonicalBroken, self::CanonicalChain => 'warning',
             default => 'notice',
         };
     }
@@ -115,6 +120,9 @@ enum IssueType: string
             self::LegacyImageFormat => 'Image could use a modern format',
             self::ImageMissingDimensions => 'Images without width and height',
             self::LazyMainImage => 'Main image is lazy-loaded',
+            self::InternalNofollow => 'Internal link marked nofollow',
+            self::CanonicalBroken => 'Canonical points at a page that cannot be indexed',
+            self::CanonicalChain => 'Canonical chain or loop',
             self::BrokenPage => 'Broken page (4xx)',
             self::FetchRefused => 'Access denied or rate limited',
             self::ServerError => 'Server error (5xx)',
@@ -175,6 +183,9 @@ enum IssueType: string
             self::LegacyImageFormat => 'A JPEG, PNG or GIF image over 100 KB. WebP or AVIF usually make the same image 25-50% smaller. Most shop systems and image plugins can convert and serve them automatically.',
             self::ImageMissingDimensions => 'Images without width and height attributes. The browser cannot reserve their space, so the layout jumps when they load, which hurts Cumulative Layout Shift (CLS). Add width and height (CSS can still scale the image).',
             self::LazyMainImage => 'The first image in the page\'s content has loading="lazy". It is usually the largest element on first load, so lazy-loading it delays Largest Contentful Paint (LCP). Load it normally (and consider fetchpriority="high"); keep lazy loading for images further down.',
+            self::InternalNofollow => 'An internal link carries rel="nofollow", which asks search engines to pass no strength through it. That is usually meant for paid or user-generated links on other sites, not for a link between your own pages: it costs the target page internal strength for no gain. Remove the attribute unless the link really should not count, such as a sponsored placement on your own site.',
+            self::CanonicalBroken => 'The canonical tag names a page that cannot be indexed: it is noindex, redirects somewhere else, or answers with an error. Search engines cannot consolidate the page into a target they will not index, so the signal is wasted. Point the canonical at the final, indexable version of the page.',
+            self::CanonicalChain => 'The canonical tag names a page that points somewhere else again, or back at this one. A chain makes search engines follow more than one hop, and a loop tells them nothing at all. Point every page in the chain straight at the one final address.',
             self::BrokenPage => 'Links on your site lead to a page that does not exist. Fix or remove the links, or redirect the address to the right page.',
             self::FetchRefused => 'The server refused the crawler with HTTP 401, 403 or 429. Check access rules or rate limits; this is not proof that the page is missing.',
             self::ServerError => 'The server failed to deliver the page. Search engines drop pages that keep failing; check the server or application logs.',

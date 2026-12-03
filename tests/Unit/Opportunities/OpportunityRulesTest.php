@@ -38,7 +38,10 @@ final class OpportunityRulesTest extends TestCase
         self::assertSame(50, Opportunity::impactFromClicks(99));
         self::assertSame(100, Opportunity::impactFromClicks(1_000_000));
         self::assertSame(40.0, Opportunity::priorityOf(80, 50, 1));
-        self::assertSame(13.33, Opportunity::priorityOf(80, 50, 3));
+        // Effort divides by 1.0 / 1.5 / 2.2 (damped from 1 / 2 / 3, #27).
+        self::assertSame(26.67, Opportunity::priorityOf(80, 50, 2));
+        self::assertSame(18.18, Opportunity::priorityOf(80, 50, 3));
+        self::assertGreaterThan(Opportunity::priorityOf(26, 100, 1), Opportunity::priorityOf(75, 100, 3), 'A 1,000-click structural play beats a 10-click tweak.');
     }
 
     public function testQuickWinsFromTrackedKeywordsAndUntrackedQueries(): void

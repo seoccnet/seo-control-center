@@ -204,7 +204,7 @@ final readonly class PdoLocalRepository implements LocalRepository
     public function queuedGrid(int $projectId): ?array
     {
         $row = $this->db->fetchOne(
-            "SELECT g.id, g.local_keyword_id, g.checked_on, g.size, g.spacing, g.latitude, g.longitude, g.zoom, g.positions, g.status, k.keyword
+            "SELECT g.id, g.local_keyword_id, g.checked_on, g.size, g.spacing, g.latitude, g.longitude, g.zoom, g.positions, g.rivals, g.status, k.keyword
              FROM local_grids g JOIN local_keywords k ON k.id = g.local_keyword_id AND k.project_id = g.project_id
              WHERE g.project_id = ? AND g.status = 'queued' ORDER BY g.id LIMIT 1",
             [$projectId],
@@ -213,12 +213,13 @@ final readonly class PdoLocalRepository implements LocalRepository
         return $row !== null ? ['id' => (int) $row['id'], 'keyword' => (string) $row['keyword'], 'grid' => self::grid($row)] : null;
     }
 
-    public function saveGridPoint(int $gridId, int $index, ?int $position): void
+    /** @param list<array{cid: ?string, title: string, position: int}> $rivals */
+    public function saveGridPoint(int $gridId, int $index, ?int $position, array $rivals = []): void
     {
         $this->db->execute(
             // An int binds as a JSON number and NULL as JSON null, on MySQL and MariaDB alike.
-            'UPDATE local_grids SET positions = JSON_SET(positions, ?, ?) WHERE id = ?',
-            ['$."' . $index . '"', $position, $gridId],
+            'UPDATE local_grids SET positions = JSON_SET(positions, ?, ?), rivals = JSON_SET(COALESCE(rivals, \'{}\'), ?, JSON_EXTRACT(?, \'$\')) WHERE id = ?',
+            ['$."' . $index . '"', $position, '$."' . $index . '"', json_encode(array_values($rivals), JSON_THROW_ON_ERROR), $gridId],
         );
     }
 
@@ -231,7 +232,7 @@ final readonly class PdoLocalRepository implements LocalRepository
     {
         $grids = [];
         $rows = $this->db->fetchAll(
-            'SELECT g.id, g.local_keyword_id, g.checked_on, g.size, g.spacing, g.latitude, g.longitude, g.zoom, g.positions, g.status
+            'SELECT g.id, g.local_keyword_id, g.checked_on, g.size, g.spacing, g.latitude, g.longitude, g.zoom, g.positions, g.rivals, g.status
              FROM local_grids g
              JOIN (SELECT local_keyword_id, MAX(id) AS id FROM local_grids WHERE project_id = ? GROUP BY local_keyword_id) newest ON newest.id = g.id
              WHERE g.project_id = ?',
@@ -276,6 +277,7 @@ final readonly class PdoLocalRepository implements LocalRepository
             new LocalArea((float) $row['latitude'], (float) $row['longitude'], (int) $row['zoom']),
             $positions,
             (string) $row['status'],
+            LocalGrid::rivalsFromJson($row['rivals'] ?? null),
         );
     }
 

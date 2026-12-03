@@ -18,6 +18,7 @@ use SeoControlCenter\Domain\Accounts\User;
 use SeoControlCenter\Domain\Projects\Project;
 use SeoControlCenter\Domain\SiteHealth\HealthRules;
 use SeoControlCenter\Domain\SiteHealth\RegistrableDomain;
+use SeoControlCenter\Modules\SiteAudit\Crawler\RobotsTxt;
 
 /**
  * Site health monitoring (1.3.0) for each project's own site, on by
@@ -172,7 +173,16 @@ final readonly class SiteHealthService
         if ($robots['status'] !== null) {
             $text = $robots['status'] === 200 ? $robots['body'] : '';
             $hash = sha1($text);
-            $events = [...$events, ...HealthRules::robots($state->robotsStatus, $state->robotsHash, $state->robotsText, $robots['status'], $hash, $text)];
+            $events = [...$events, ...HealthRules::robots(
+                $state->robotsStatus,
+                $state->robotsHash,
+                $state->robotsText,
+                $robots['status'],
+                $hash,
+                $text,
+                RobotsTxt::blocksGooglebot((string) $state->robotsText),
+                RobotsTxt::blocksGooglebot($text),
+            )];
             $changed = $state->robotsHash !== null && ($state->robotsHash !== $hash || $state->robotsStatus !== $robots['status']);
             $changes += ['robotsStatus' => $robots['status'], 'robotsHash' => $hash, 'robotsText' => mb_substr($text, 0, self::ROBOTS_KEEP), 'robotsChangedAt' => $changed ? $now : $state->robotsChangedAt];
 

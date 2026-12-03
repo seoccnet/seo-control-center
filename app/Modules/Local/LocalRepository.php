@@ -81,7 +81,10 @@ interface LocalRepository
      */
     public function queuedGrid(int $projectId): ?array;
 
-    public function saveGridPoint(int $gridId, int $index, ?int $position): void;
+    /**
+     * @param list<array{cid: ?string, title: string, position: int}> $rivals the point's local pack top three, from the same response
+     */
+    public function saveGridPoint(int $gridId, int $index, ?int $position, array $rivals = []): void;
 
     public function finishGrid(int $gridId, string $status, ?string $error = null): void;
 

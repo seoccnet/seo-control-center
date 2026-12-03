@@ -74,12 +74,49 @@ final class SiteMigrationHttpTest extends TestCase
 
         $apache = $owner->get($url . '/export?format=apache');
         self::assertStringContainsString('attachment; filename="new-shop-redirects.htaccess"', $apache->getHeaderLine('Content-Disposition'));
-        self::assertStringContainsString('Redirect 301 /products/rain-barrel https://new.acme.test/shop/rain-barrel', (string) $apache->getBody());
+        self::assertStringContainsString('RedirectMatch 301 ^/products/rain-barrel$ https://new.acme.test/shop/rain-barrel', (string) $apache->getBody());
         self::assertStringContainsString('location = /gone { return 301 https://new.acme.test/about; }', (string) $owner->get($url . '/export?format=nginx')->getBody());
         self::assertStringContainsString('old_url,target_url', (string) $owner->get($url . '/export?format=csv')->getBody());
 
         $owner->post($url . '/delete', $csrf);
         self::assertSame([], $store->plans);
+    }
+
+    /**
+     * #17: Apache "Redirect 301" matches by prefix, so a rule for /blog would
+     * also capture /blog/post-a. Every exported rule has to match one path only.
+     */
+    public function testApacheExportUsesExactPathsSoParentRulesCannotHijackChildren(): void
+    {
+        $s = new Scenario();
+        $store = $s->container->get(InMemorySiteMigrations::class);
+        $service = $s->container->get(SiteMigrationService::class);
+        $plan = $store->create($s->acmeProject->id, $s->acmeProject->workspaceId, 'Blog move', 'https://shop.acme.test', 'https://new.acme.test', null, $s->owner->id);
+        // /blog is listed before /blog/post-a: the case a prefix rule would get wrong.
+        $paths = ['/blog', '/blog/post-a', '/pricing.html'];
+        $store->addUrls($plan->id, array_map(static fn(string $p): array => ['url' => 'https://shop.acme.test' . $p, 'clicks' => null], $paths), 100);
+        foreach ($store->urls[$plan->id] as $row) {
+            $service->setTarget($s->owner, $s->acmeProject, $plan, $row->key, '/moved' . (string) parse_url($row->oldUrl, PHP_URL_PATH));
+        }
+
+        $body = $service->export($s->acmeProject, $plan, 'apache')['body'];
+        self::assertStringNotContainsString('Redirect 301', $body, 'No prefix-matching rule is exported.');
+
+        $rules = [];
+        foreach (explode("\n", trim($body)) as $line) {
+            if (preg_match('/^RedirectMatch 301 (\S+) (\S+)$/', $line, $matched) === 1) {
+                $rules[(string) parse_url($matched[2], PHP_URL_PATH)] = $matched[1];
+            }
+        }
+        self::assertCount(3, $rules);
+
+        foreach ($paths as $path) {
+            $pattern = $rules['/moved' . $path] ?? '';
+            self::assertSame(1, preg_match(self::regex($pattern), $path), $path . ' matches its own rule.');
+        }
+        self::assertSame(0, preg_match(self::regex($rules['/moved/blog']), '/blog/post-a'), 'The parent rule leaves the child alone.');
+        self::assertSame(0, preg_match(self::regex($rules['/moved/blog']), '/blogger'));
+        self::assertSame(0, preg_match(self::regex($rules['/moved/pricing.html']), '/pricingXhtml'), 'The dot stays literal.');
     }
 
     public function testTestsResumeFromTheCursorWhenTimeRunsShort(): void
@@ -128,5 +165,11 @@ final class SiteMigrationHttpTest extends TestCase
         self::assertSame(403, $viewer->post($base . '/' . $plan->publicId . '/test', $viewerCsrf)->getStatusCode());
         self::assertSame(403, $viewer->post($base . '/' . $plan->publicId . '/delete', $viewerCsrf)->getStatusCode());
         self::assertSame([], $store->scheduled);
+    }
+
+    /** Turns an exported Apache pattern into something preg_match() accepts. */
+    private static function regex(string $pattern): string
+    {
+        return '~' . str_replace('~', '\~', $pattern) . '~';
     }
 }

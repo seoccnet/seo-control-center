@@ -61,6 +61,7 @@ final readonly class CurlHttpClient implements HttpClient
 
         $retryAfter = null;
         $responseHeaders = [];
+        $responseHeaderValues = [];
         $buffer = '';
         $truncated = false;
         $curl = curl_init($url);
@@ -78,13 +79,21 @@ final readonly class CurlHttpClient implements HttpClient
             CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_SHARE => $this->share,
             CURLOPT_ENCODING => '',
-            CURLOPT_HEADERFUNCTION => static function ($ch, string $line) use (&$retryAfter, &$responseHeaders): int {
+            CURLOPT_HEADERFUNCTION => static function ($ch, string $line) use (&$retryAfter, &$responseHeaders, &$responseHeaderValues): int {
                 if (stripos($line, 'Retry-After:') === 0) {
                     $retryAfter = self::retryAfter(trim(substr($line, 12)));
                 }
                 if (str_contains($line, ':') && count($responseHeaders) < 100) {
                     [$name, $value] = explode(':', $line, 2);
-                    $responseHeaders[strtolower(trim($name))] = mb_substr(trim($value), 0, 2048);
+                    $key = strtolower(trim($name));
+                    $value = mb_substr(trim($value), 0, 2048);
+                    // A repeated header is one comma-separated value (RFC 9110), except
+                    // Set-Cookie; the separate values stay available for headers that are
+                    // read one value at a time.
+                    $responseHeaders[$key] = isset($responseHeaders[$key]) && $key !== 'set-cookie'
+                        ? $responseHeaders[$key] . ', ' . $value
+                        : $value;
+                    $responseHeaderValues[$key][] = $value;
                 }
 
                 return strlen($line);
@@ -123,13 +132,13 @@ final readonly class CurlHttpClient implements HttpClient
                 throw new HttpClientException(sprintf('Request to %s failed: %s', $host, $error));
             }
 
-            return new HttpResponse($status, $buffer, $retryAfter, $responseHeaders, $durationMs, $truncated);
+            return new HttpResponse($status, $buffer, $retryAfter, $responseHeaders, $durationMs, $truncated, $responseHeaderValues);
         }
         if (!is_string($response)) {
             throw new HttpClientException(sprintf('Request to %s failed: %s', $host, $error));
         }
 
-        return new HttpResponse($status, $response, $retryAfter, $responseHeaders, $durationMs);
+        return new HttpResponse($status, $response, $retryAfter, $responseHeaders, $durationMs, false, $responseHeaderValues);
     }
 
     /**

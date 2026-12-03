@@ -419,13 +419,17 @@ final readonly class LocalService
                     return false;
                 }
                 $position = null;
+                $pack = [];
                 foreach ($this->provider->maps($settings->workspaceId, $projectId, $queued['keyword'], $area, $settings->language, self::DEPTH) as $result) {
-                    if ($result->isBusiness($settings->cid, $domain, $settings->businessName)) {
+                    // The local pack's top three come free with the response the grid already reads.
+                    if (count($pack) < 3 && $result->position <= 3) {
+                        $pack[] = ['cid' => $result->cid, 'title' => $result->title, 'position' => $result->position];
+                    }
+                    if ($position === null && $result->isBusiness($settings->cid, $domain, $settings->businessName)) {
                         $position = $result->position;
-                        break;
                     }
                 }
-                $this->repository->saveGridPoint($queued['id'], $index, $position);
+                $this->repository->saveGridPoint($queued['id'], $index, $position, $pack);
             }
         } catch (BudgetExceededException $e) {
             $this->repository->finishGrid($queued['id'], 'failed', $e->getMessage());

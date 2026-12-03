@@ -6,6 +6,10 @@ namespace SeoControlCenter\Modules\ContentBriefs;
 
 use SeoControlCenter\Core\Http\Exception\NotFoundHttpException;
 use SeoControlCenter\Core\Support\Clock;
+use SeoControlCenter\Domain\Comparison\Analysis;
+use SeoControlCenter\Domain\Comparison\AnalysisRepository;
+use SeoControlCenter\Domain\Comparison\PageStructure;
+use SeoControlCenter\Domain\Keywords\Keyword;
 use SeoControlCenter\Domain\Keywords\KeywordRepository;
 use SeoControlCenter\Domain\Opportunities\OpportunityRepository;
 use SeoControlCenter\Domain\Projects\Project;
@@ -19,7 +23,7 @@ final readonly class BriefBuilder
     /** Opportunity evidence that shapes the brief: format, value, zero-click risk and topic. */
     private const array DECISION_EVIDENCE = ['Recommended format', 'Format fit', 'Business potential', 'BID verdict', 'Rankability', 'Zero-click risk', 'Topic cluster', 'Feasibility', 'Tool variants'];
 
-    public function __construct(private PageService $pages, private KeywordRepository $keywords, private RankingRepository $rankings, private OpportunityRepository $opportunities, private Clock $clock) {}
+    public function __construct(private PageService $pages, private KeywordRepository $keywords, private RankingRepository $rankings, private OpportunityRepository $opportunities, private Clock $clock, private ?AnalysisRepository $analyses = null) {}
 
     /** @return array{input: array<string, string>, evidence: list<string>} */
     public function build(Project $project, string $keyword = '', string $url = '', string $keywordId = '', string $opportunityId = '', bool $inferUrl = true): array
@@ -137,11 +141,20 @@ final readonly class BriefBuilder
         if ($keyword !== '') {
             $topics[] = 'Explain ' . $keyword . ' for the intended audience.';
         }
+        // #30: a finished "Why they outrank you" analysis already knows which
+        // subtopics the competing pages share and this page misses.
+        $comparison = $this->comparison($project, $keyword, $url);
+        if ($comparison !== null) {
+            array_push($evidence, ...$comparison['evidence']);
+            array_push($topics, ...$comparison['topics']);
+            array_push($links, ...$comparison['links']);
+            array_push($notes, ...$comparison['notes']);
+        }
         foreach (array_slice(array_unique($related), 0, 8) as $query) {
             $topics[] = 'Consider whether to answer: ' . $query;
         }
         $notes[] = 'Writing rules: ' . implode(' ', \SeoControlCenter\Domain\Opportunities\SeoGuardrails::TITLES);
-        $sections = ['intent' => 'Unclassified — review the saved SERP references and choose informational, commercial, transactional or navigational intent. Describe the audience and desired action.', 'related_queries' => implode("\n", $related), 'seo_title' => mb_substr($title !== '' ? $title : $keyword, 0, 200), 'meta_description' => mb_substr($description, 0, 500), 'outline' => 'H1: ' . $keyword . "\nH2: Main answer / offering\nH2: Relevant details and evidence\nH2: Questions the audience needs answered\nH2: Next step", 'topics' => implode("\n", $topics), 'internal_links' => implode("\n", $links), 'notes' => implode("\n", $notes)];
+        $sections = ['intent' => 'Unclassified — review the saved SERP references and choose informational, commercial, transactional or navigational intent. Describe the audience and desired action.', 'related_queries' => implode("\n", $related), 'seo_title' => mb_substr($title !== '' ? $title : $keyword, 0, 200), 'meta_description' => mb_substr($description, 0, 500), 'outline' => implode("\n", $comparison['outline'] ?? ['H1: ' . $keyword, 'H2: Main answer / offering', 'H2: Relevant details and evidence', 'H2: Questions the audience needs answered', 'H2: Next step']), 'topics' => implode("\n", $topics), 'internal_links' => implode("\n", $links), 'notes' => implode("\n", $notes)];
         $format = null;
         foreach ($opportunity !== null ? $opportunity->evidence : [] as $row) {
             if ($row['label'] === 'Recommended format') {
@@ -198,5 +211,124 @@ final readonly class BriefBuilder
             $bounded[] = $line;
         }
         return ['input' => ['title' => mb_substr($keyword !== '' ? 'Content brief: ' . $keyword : 'New content brief', 0, 160), 'keyword' => $keyword, 'url' => $url, 'status' => 'draft', ...$sections], 'evidence' => $bounded];
+    }
+
+    /**
+     * What a finished "Why they outrank you" analysis adds (#30): the subtopics
+     * the competing pages share and this page misses, the questions searchers
+     * ask, the length same-type pages run to, the structured data they publish
+     * and the internal links the plan recommends. Everything comes from the
+     * stored run; there is no new lookup and no competitor text.
+     *
+     * @return array{outline: list<string>, topics: list<string>, links: list<string>, notes: list<string>, evidence: list<string>}|null
+     */
+    private function comparison(Project $project, string $keyword, string $url): ?array
+    {
+        if ($this->analyses === null || ($keyword === '' && $url === '')) {
+            return null;
+        }
+        $analysis = $this->analysisFor($project, $keyword, $url);
+        if ($analysis === null) {
+            return null;
+        }
+        $coverage = is_array($analysis->verdict['coverage'] ?? null) ? $analysis->verdict['coverage'] : [];
+        $missing = [];
+        foreach ($coverage as $topic) {
+            if (is_array($topic) && ($topic['own'] ?? true) === false && is_string($topic['topic'] ?? null) && trim($topic['topic']) !== '') {
+                $missing[] = trim($topic['topic']);
+            }
+        }
+        $readable = array_values(array_filter($analysis->pages, static fn(PageStructure $page): bool => $page->readable()));
+        $questions = [];
+        foreach ($readable as $page) {
+            foreach ($page->questions as $question) {
+                $question = is_string($question) ? trim($question) : '';
+                if ($question !== '' && mb_strlen($question) <= 200) {
+                    $questions[mb_strtolower($question)] ??= $question;
+                }
+            }
+        }
+        $questions = array_values($questions);
+        $words = array_values(array_filter(array_map(static fn(PageStructure $page): int => $page->wordCount, $readable), static fn(int $words): bool => $words > 0));
+        sort($words);
+        $own = $analysis->ownUrl !== null ? ($analysis->pages[$analysis->ownUrl] ?? null) : null;
+        $ownSchema = $own !== null ? $own->schemaTypes : [];
+        $otherSchema = [];
+        foreach ($readable as $page) {
+            foreach ($page->schemaTypes as $type) {
+                if (is_string($type) && !in_array($type, $ownSchema, true)) {
+                    $otherSchema[$type] = true;
+                }
+            }
+        }
+        $evidence = [sprintf(
+            'Comparison analysis “%s” of %s: %d subtopic%s competitors share and this page misses, %d question%s searchers ask, %d competing page%s read.',
+            mb_substr($analysis->label, 0, 120),
+            substr((string) $analysis->finishedAt, 0, 10),
+            count($missing),
+            count($missing) === 1 ? '' : 's',
+            count($questions),
+            count($questions) === 1 ? '' : 's',
+            count($readable),
+            count($readable) === 1 ? '' : 's',
+        )];
+        $topics = [];
+        foreach (array_slice($missing, 0, 10) as $topic) {
+            $topics[] = 'Cover the subtopic competitors share: ' . $topic;
+        }
+        foreach (array_slice($questions, 0, 10) as $question) {
+            $topics[] = 'Answer the question searchers ask: ' . $question;
+        }
+        $links = [];
+        foreach (array_slice($analysis->links(), 0, 5) as $link) {
+            $links[] = sprintf(
+                'From %s to %s | anchors: %s | %s',
+                $link['source'],
+                $link['target'],
+                $link['anchors'] === [] ? 'none recorded' : implode(', ', $link['anchors']),
+                $link['placement'],
+            );
+        }
+        $notes = [];
+        if ($words !== []) {
+            $notes[] = sprintf('Length of the read competing pages: %s to %s words (median %s). Treat it as a range the topic supports, not a target.', number_format($words[0]), number_format($words[count($words) - 1]), number_format($words[intdiv(count($words), 2)]));
+        }
+        if ($otherSchema !== []) {
+            $notes[] = 'Structured data competing pages publish and this page does not: ' . implode(', ', array_map('strval', array_keys($otherSchema))) . '. Add the types that really describe the page, not all of them.';
+        }
+        $bottleneck = $analysis->bottleneck();
+        if ($bottleneck !== null) {
+            $notes[] = 'Recorded bottleneck: ' . $bottleneck . '.';
+        }
+        $outline = ['H1: ' . ($keyword !== '' ? $keyword : $analysis->keyword)];
+        foreach (array_slice($missing, 0, 8) as $topic) {
+            $outline[] = 'H2: ' . $topic;
+        }
+        if ($questions !== []) {
+            $outline[] = 'H2: Questions searchers ask';
+        }
+        $outline[] = 'H2: Next step';
+
+        return ['outline' => $outline, 'topics' => $topics, 'links' => $links, 'notes' => $notes, 'evidence' => $evidence];
+    }
+
+    /** The newest finished analysis of the last 30 days that covers this keyword or this page. */
+    private function analysisFor(Project $project, string $keyword, string $url): ?Analysis
+    {
+        if ($this->analyses === null) {
+            return null;
+        }
+        $needle = $keyword !== '' ? Keyword::normalize($keyword) : null;
+        $path = $url !== '' ? rtrim((string) parse_url($url, PHP_URL_PATH), '/') : null;
+        foreach ($this->analyses->latestDone($project->id, $this->clock->now()->modify('-30 days')->format('Y-m-d')) as $analysis) {
+            if ($needle !== null && in_array($needle, array_map(Keyword::normalize(...), $analysis->keywords), true)) {
+                return $analysis;
+            }
+            if ($path !== null && $analysis->ownUrl !== null && rtrim((string) parse_url($analysis->ownUrl, PHP_URL_PATH), '/') === $path) {
+                return $analysis;
+            }
+        }
+
+        return null;
     }
 }

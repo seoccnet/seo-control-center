@@ -29,6 +29,15 @@ final readonly class RobotsTxt
         return new self([], []);
     }
 
+    /**
+     * Whether these rules keep Googlebot off the whole site. Rules written for
+     * another crawler only (GPTBot, bingbot, ...) leave Googlebot alone.
+     */
+    public static function blocksGooglebot(string $text): bool
+    {
+        return !self::parse($text, 'Googlebot')->allows('/');
+    }
+
     /** @return array{rules: list<array{allow: bool, pattern: string}>, sitemaps: list<string>} */
     public function toArray(): array
     {

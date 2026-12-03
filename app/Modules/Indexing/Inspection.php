@@ -108,12 +108,24 @@ final readonly class Inspection
     }
 
     /**
-     * Google chose a different canonical than the page declares. Both must be
-     * known: a page without a declared canonical is not a mismatch.
+     * Google chose a canonical other than the page's own. That is the declared
+     * canonical when the page declares one; otherwise it is the inspected URL
+     * itself, so a page that declares nothing and is canonicalised elsewhere is
+     * flagged too (Google overriding an undeclared canonical hides the page).
+     * Without a declared canonical and without the inspected URL there is
+     * nothing to compare, and this stays false.
      */
-    public function canonicalMismatch(): bool
+    public function canonicalMismatch(?string $inspectedUrl = null): bool
     {
-        return $this->googleCanonical !== '' && $this->userCanonical !== '' && rtrim($this->googleCanonical, '/') !== rtrim($this->userCanonical, '/');
+        if ($this->googleCanonical === '') {
+            return false;
+        }
+        $canonical = $this->userCanonical !== '' ? $this->userCanonical : (string) $inspectedUrl;
+        if ($canonical === '') {
+            return false;
+        }
+
+        return rtrim($this->googleCanonical, '/') !== rtrim($canonical, '/');
     }
 
     /** Detected rich results have errors (Google's ERROR severity). */

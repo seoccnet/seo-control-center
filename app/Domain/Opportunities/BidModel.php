@@ -18,14 +18,23 @@ use SeoControlCenter\Domain\Keywords\Keyword;
  *   limit, a weak result in the top 10 (a domain at or below the strength
  *   limit, or a forum thread), and an existing page-one ranking.
  *
- * Only B changes scores: it replaces the generic intent weight in the
- * value model. I and D are evidence for the decision. Unknown parts stay
- * unknown and never count as good.
+ * Only B changes the value of a search outright: it replaces the generic
+ * intent weight in the value model. I and D decide how much of the estimated
+ * clicks the opportunity can actually deliver (WINNABILITY), so an
+ * unwinnable search or a page of the wrong format cannot rank near the top
+ * of a plan on a big estimate alone. Unknown parts stay unknown and never
+ * count as good, and an unknown D is not punished either.
  */
 final class BidModel
 {
     /** B → impact multiplier: a user's rating is trusted more than the rules. */
     public const array WEIGHTS = ['rules' => [0 => 0.4, 1 => 0.75, 2 => 1.0, 3 => 1.2], 'your rating' => [0 => 0.25, 1 => 0.6, 2 => 1.0, 3 => 1.3]];
+    /** D → share of the click estimate this search can realistically deliver. */
+    public const array WINNABILITY = [0 => 0.25, 1 => 0.40, 2 => 0.75, 3 => 1.0];
+    /** Harder than the difficulty limit with nothing weak to displace. */
+    public const float TOO_HARD = 0.15;
+    /** A copy change on a page whose format Google does not rank for. */
+    public const float FORMAT_MISMATCH = 0.5;
 
     private ?BusinessPotential $potential = null;
     /** @var array<string, string> */
@@ -57,7 +66,21 @@ final class BidModel
     }
 
     /**
-     * @return array{business: ?array{score: int, source: string, weight: float, label: string}, verdict: ?string, evidence: list<array{label: string, value: string}>}|null null without a query
+     * The share of a click estimate an opportunity can deliver on rankability.
+     * An unknown D (no stored difficulty or results page) is not evidence of
+     * being unwinnable, so it leaves the estimate alone.
+     */
+    public static function winnabilityOf(?int $rankability, bool $tooHard): float
+    {
+        if ($tooHard) {
+            return self::TOO_HARD;
+        }
+
+        return $rankability === null ? 1.0 : self::WINNABILITY[$rankability] ?? 1.0;
+    }
+
+    /**
+     * @return array{business: ?array{score: int, source: string, weight: float, label: string}, verdict: ?string, winnability: float, format_fit: ?int, rankability: ?int, too_hard: bool, evidence: list<array{label: string, value: string}>}|null null without a query
      */
     public function assess(Opportunity $opportunity): ?array
     {
@@ -107,7 +130,7 @@ final class BidModel
             $evidence[] = ['label' => 'BID verdict', 'value' => sprintf('%s: %s. B %d/3 · I %s · D %d/3 (estimate from stored data; difficulty and strength scores predict rankings only roughly).', $verdict, $why, $b, $i !== null ? $i . '/3' : 'unknown', $d)];
         }
 
-        return ['business' => $business, 'verdict' => $verdict, 'evidence' => $evidence];
+        return ['business' => $business, 'verdict' => $verdict, 'winnability' => self::winnabilityOf($d, $tooHard), 'format_fit' => $i, 'rankability' => $d, 'too_hard' => $tooHard, 'evidence' => $evidence];
     }
 
     /** @return array{0: ?int, 1: string} */

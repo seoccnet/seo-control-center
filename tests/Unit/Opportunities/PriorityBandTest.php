@@ -31,7 +31,8 @@ final class PriorityBandTest extends TestCase
         self::assertSame(PriorityBand::VeryHigh, PriorityBand::of(Opportunity::priorityOf(Opportunity::impactFromClicks(1000), 80, 1)));
         // About 100 clicks: high at low effort, lower once the effort rises.
         self::assertSame(PriorityBand::High, PriorityBand::of(Opportunity::priorityOf(Opportunity::impactFromClicks(100), 70, 1)));
-        self::assertSame(PriorityBand::Low, PriorityBand::of(Opportunity::priorityOf(Opportunity::impactFromClicks(100), 70, 2)));
+        self::assertSame(PriorityBand::Medium, PriorityBand::of(Opportunity::priorityOf(Opportunity::impactFromClicks(100), 70, 2)));
+        self::assertSame(PriorityBand::Low, PriorityBand::of(Opportunity::priorityOf(Opportunity::impactFromClicks(100), 70, 3)));
         self::assertSame(PriorityBand::Medium, PriorityBand::ofImpact(Opportunity::impactFromClicks(100)));
         self::assertSame(PriorityBand::VeryHigh, PriorityBand::ofImpact(Opportunity::impactFromClicks(1000)));
         self::assertSame(PriorityBand::VeryLow, PriorityBand::ofImpact(Opportunity::impactFromClicks(5)));

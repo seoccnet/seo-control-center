@@ -327,6 +327,26 @@ final class InMemorySiteAudit implements SiteAuditRepository, SiteAuditScheduler
         return array_values($this->links[$auditId] ?? []);
     }
 
+    public function linkClasses(int $auditId): array
+    {
+        return array_map(
+            static fn(array $link): array => [$link[0], $link[1], is_string($link[2] ?? null) ? $link[2] : null, is_string($link[3] ?? null) ? $link[3] : null, ($link[4] ?? false) === true],
+            array_values($this->links[$auditId] ?? []),
+        );
+    }
+
+    public function nofollowLinks(int $auditId): array
+    {
+        $links = [];
+        foreach ($this->links[$auditId] ?? [] as $link) {
+            if (($link[4] ?? false) === true) {
+                $links[$link[0]][] = (string) $link[1];
+            }
+        }
+
+        return $links;
+    }
+
     public function linkSources(int $auditId, int $pageId, int $limit): array
     {
         $urls = [];

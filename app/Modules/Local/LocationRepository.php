@@ -28,6 +28,9 @@ interface LocationRepository
     public function grids(int $projectId, string $location): array;
     public function queuedGrid(int $projectId, string $location): ?BranchGrid;
     public function createGrid(int $projectId, string $location, BranchGrid $grid): void;
-    public function saveGridPoint(int $projectId, string $publicId, int $index, ?int $position): void;
+    /**
+     * @param list<array{cid: ?string, title: string, position: int}> $rivals the point's local pack top three, from the same response
+     */
+    public function saveGridPoint(int $projectId, string $publicId, int $index, ?int $position, array $rivals = []): void;
     public function finishGrid(int $projectId, string $publicId, string $status, ?string $error = null): void;
 }

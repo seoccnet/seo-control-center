@@ -63,6 +63,21 @@ final class Volatility
         };
     }
 
+    /**
+     * How much confidence a single finding loses to the day's volatility
+     * (#29). On a turbulent day most keywords moved at once, so one keyword's
+     * drop says little about its page; on a calm day the same drop is a real
+     * signal and costs nothing.
+     */
+    public static function confidencePenalty(string $level): int
+    {
+        return match ($level) {
+            self::TURBULENT => -15,
+            self::MOVING => -5,
+            default => 0,
+        };
+    }
+
     /** @param non-empty-list<float> $values */
     private static function median(array $values): float
     {

@@ -62,6 +62,7 @@ final class ComparisonModule implements Module, ProvidesJobs
             $c->make(LoggerInterface::class),
             $c->make(LinkEvidence::class),
             $c->has(\SeoControlCenter\Domain\Comparison\AnalysisExplainer::class) ? $c->make(\SeoControlCenter\Domain\Comparison\AnalysisExplainer::class) : null,
+            $c->has(\SeoControlCenter\Modules\Research\ResearchRepository::class) ? $c->make(\SeoControlCenter\Modules\Research\ResearchRepository::class) : null,
         ));
         $container->singleton(LinkEvidence::class, static fn(Container $c): LinkEvidence => new LinkEvidence(
             $c->make(\SeoControlCenter\Modules\SiteAudit\SiteAuditRepository::class),

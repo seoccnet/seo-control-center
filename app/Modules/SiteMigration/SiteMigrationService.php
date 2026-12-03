@@ -389,7 +389,7 @@ final readonly class SiteMigrationService
                 continue;
             }
             $out[] = $format === 'apache'
-                ? sprintf('Redirect 301 %s %s', self::directivePath($path), $r->targetUrl)
+                ? sprintf('RedirectMatch 301 %s %s', self::apacheExactPath($path), $r->targetUrl)
                 : sprintf('location = %s { return 301 %s; }', self::directivePath($path), $r->targetUrl);
         }
         if ($skipped > 0) {
@@ -517,6 +517,24 @@ final readonly class SiteMigrationService
     private static function directivePath(string $path): string
     {
         return str_replace([' ', '"'], ['%20', '%22'], $path);
+    }
+
+    /**
+     * A RedirectMatch pattern matching exactly this path and nothing below it.
+     * "Redirect 301 /blog ..." matches by prefix and would also capture
+     * /blog/a-post, so every exported rule is anchored and its path quoted.
+     * Only the characters PCRE reads as syntax are escaped, which keeps the
+     * .htaccess readable.
+     */
+    private static function apacheExactPath(string $path): string
+    {
+        $escaped = str_replace(
+            ['\\', '.', '+', '*', '?', '[', '^', ']', '$', '(', ')', '{', '}', '|', '#'],
+            ['\\\\', '\\.', '\\+', '\\*', '\\?', '\\[', '\\^', '\\]', '\\$', '\\(', '\\)', '\\{', '\\}', '\\|', '\\#'],
+            self::directivePath($path),
+        );
+
+        return '^' . $escaped . '$';
     }
 
     /** @return list<string> fetched HTML pages of the latest completed site audit */

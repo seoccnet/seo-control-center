@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SeoControlCenter\Tests\Unit\SiteAudit;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SeoControlCenter\Core\Http\Client\HttpResponse;
 use SeoControlCenter\Modules\SiteAudit\Crawler\RobotsTxt;
@@ -62,6 +63,54 @@ final class SiteCrawlerTest extends TestCase
         self::assertSame(2, $result->internalLinks);
         self::assertSame(1, $result->externalLinks);
         self::assertSame('Home', $result->page?->title);
+    }
+
+    /**
+     * #20: directives scoped to another crawler say nothing about Googlebot, and
+     * a repeated X-Robots-Tag header is read in full instead of only its last value.
+     *
+     * @return iterable<string, array{list<string>, bool, bool}>
+     */
+    public static function headerDirectiveCases(): iterable
+    {
+        yield 'global noindex' => [['noindex'], true, false];
+        yield 'global none' => [['none'], true, true];
+        yield 'googlebot noindex' => [['googlebot: noindex'], true, false];
+        yield 'googlebot with nofollow' => [['googlebot: noindex, nofollow'], true, true];
+        yield 'googlebot-news noindex' => [['googlebot-news: noindex'], true, false];
+        yield 'bingbot only' => [['bingbot: noindex, nofollow'], false, false];
+        yield 'another bot only' => [['otherbot: noindex'], false, false];
+        yield 'chatgpt-user is its own crawler' => [['chatgpt-user: noindex'], false, false];
+        yield 'claude-user is its own crawler' => [['claude-user: noindex'], false, false];
+        yield 'perplexity-user is its own crawler' => [['perplexity-user: noindex'], false, false];
+        yield 'adsbot-google is its own crawler' => [['adsbot-google: noindex'], false, false];
+        yield 'google-extended is its own crawler' => [['google-extended: noindex'], false, false];
+        yield 'a crawler token with no bot suffix' => [['somecrawler: noindex'], false, false];
+        yield 'bingbot then a global header' => [['bingbot: noindex', 'nofollow'], false, true];
+        yield 'googlebot then bingbot' => [['googlebot: noindex', 'bingbot: nofollow'], true, false];
+        yield 'two global headers' => [['noindex', 'nofollow'], true, true];
+        yield 'max-snippet is no crawler' => [['max-snippet:50'], false, false];
+        yield 'max-image-preview is no crawler' => [['max-image-preview:large'], false, false];
+        yield 'unavailable_after is no crawler' => [['unavailable_after:2026-12-31'], false, false];
+        yield 'max-snippet with global noindex' => [['max-snippet:50, noindex'], true, false];
+    }
+
+    /**
+     * @param list<string> $values
+     */
+    #[DataProvider('headerDirectiveCases')]
+    public function testHeaderDirectivesAreReadPerCrawlerAndPerValue(array $values, bool $noindex, bool $nofollow): void
+    {
+        $this->http->on('GET', 'https://shop.acme.test/', static fn(): HttpResponse => new HttpResponse(
+            200,
+            '<a href="/next">n</a>',
+            headers: ['content-type' => 'text/html', 'x-robots-tag' => implode(', ', $values)],
+            headerValues: ['x-robots-tag' => $values],
+        ));
+        $result = $this->crawler->fetch('https://shop.acme.test/', self::HOSTS, RobotsTxt::allowAll());
+
+        self::assertSame($noindex, $result->noindex, 'noindex for: ' . implode(' | ', $values));
+        self::assertSame($nofollow ? [] : ['https://shop.acme.test/next'], $result->discovered, 'followed links for: ' . implode(' | ', $values));
     }
 
     public function testFollowsInternalLinksOnly(): void

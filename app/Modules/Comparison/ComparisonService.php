@@ -67,7 +67,46 @@ final readonly class ComparisonService
         private LoggerInterface $logger,
         private ?LinkEvidence $links = null,
         private ?\SeoControlCenter\Domain\Comparison\AnalysisExplainer $explainer = null,
+        private ?\SeoControlCenter\Modules\Research\ResearchRepository $research = null,
     ) {}
+
+    /**
+     * Stored authority evidence for one analysis (#30): the site's own domain
+     * strength and referring-domain count, and the competing domains' strength,
+     * all from finished lookups. Nothing is requested here, and a domain the
+     * provider does not know is left out rather than counted as zero.
+     *
+     * @param list<array{url: string, domain: string}> $results
+     * @return array{own_strength: ?int, own_domains: ?int, competitor_strengths: array<string, int>}
+     */
+    private function authority(\SeoControlCenter\Domain\Projects\Project $project, array $results, ?string $ownUrl): array
+    {
+        $out = ['own_strength' => null, 'own_domains' => null, 'competitor_strengths' => []];
+        if ($this->research === null) {
+            return $out;
+        }
+        $ownHost = strtolower((string) preg_replace('/^www\./', '', (string) parse_url($ownUrl ?? 'https://' . $project->primaryDomain, PHP_URL_HOST)));
+        $strengths = $this->research->find($project->id, 'serp_strength');
+        if ($strengths !== null && $strengths->fetchedAt !== null) {
+            foreach ($strengths->strengths() as $domain => $value) {
+                if ($domain === $ownHost) {
+                    $out['own_strength'] = $value;
+                } else {
+                    $out['competitor_strengths'][$domain] = $value;
+                }
+            }
+        }
+        $profiles = $this->research->find($project->id, 'bl_profiles');
+        if ($profiles !== null && $profiles->fetchedAt !== null) {
+            foreach ($profiles->backlinkProfiles() as $profile) {
+                if (strtolower((string) preg_replace('/^www\./', '', $profile->domain)) === strtolower((string) preg_replace('/^www\./', '', $project->primaryDomain))) {
+                    $out['own_domains'] = $profile->referringDomains;
+                }
+            }
+        }
+
+        return $out;
+    }
 
     /**
      * Whether and how the topic can be analyzed now, and the latest analysis.
@@ -214,7 +253,7 @@ final readonly class ComparisonService
         }
         $sameType = $ownType === null ? [] : array_values(array_map(static fn(array $c): PageStructure => $c['page'], array_filter($competitors, static fn(array $c): bool => $c['type'] === $ownType['type'] && $c['page']->readable())));
         $coverage = Coverage::compare($ownPage, $sameType);
-        $diagnosis = Diagnosis::diagnose($format, $ownUrl, $ownPage, $ownType, $competitors, $coverage, $analysis->keywords, $this->clock->now()->format('Y-m-d'));
+        $diagnosis = Diagnosis::diagnose($format, $ownUrl, $ownPage, $ownType, $competitors, $coverage, $analysis->keywords, $this->clock->now()->format('Y-m-d'), $this->authority($project, $results, $ownUrl));
         $verdict = ['format' => $format, 'own_type' => $ownType, 'coverage' => $coverage, 'diagnosis' => $diagnosis, 'readable' => count(array_filter($competitors, static fn(array $c): bool => $c['page']->readable())), 'attempted' => count($competitors)];
         // The main search's own demand, so estimates do not treat the whole topic as one search (0.20.0 live check).
         $memberDemand = $cluster !== null ? array_column($cluster->members, 'demand', 'keyword') : [];

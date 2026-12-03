@@ -10,8 +10,9 @@ use SeoControlCenter\Domain\Keywords\Keyword;
  * Zero-click risk of a query: how likely the results page itself answers
  * the searcher (AI Overview, answer box, quick-fact wording), so a good
  * ranking earns fewer clicks than usual. An explicit points policy, labelled
- * as an estimate. It lowers confidence and never hides a finding or
- * changes its click estimate.
+ * as an estimate. It lowers confidence and, since 1.8.x, also compresses the
+ * click estimate (COMPRESSION), because a results page that answers the
+ * question really does earn fewer clicks. It never hides a finding.
  */
 final class ZeroClickModel
 {
@@ -19,6 +20,8 @@ final class ZeroClickModel
     public const int HIGH = 3;
     public const int MEDIUM = 1;
     public const array ADJUSTMENT = ['high' => -10, 'medium' => -5, 'low' => 0];
+    /** Level → share of the projected clicks that survives a self-answering results page. */
+    public const array COMPRESSION = ['high' => 0.55, 'medium' => 0.80, 'low' => 1.0];
 
     /** @var array<string, true> */
     private array $overviews = [];
@@ -45,7 +48,7 @@ final class ZeroClickModel
     }
 
     /**
-     * @return array{level: string, score: int, adjustment: int, evidence: list<array{label: string, value: string}>, sources: list<string>}|null null when the finding has no query
+     * @return array{level: string, score: int, adjustment: int, compression: float, evidence: list<array{label: string, value: string}>, sources: list<string>}|null null when the finding has no query
      */
     public function assess(Opportunity $opportunity): ?array
     {
@@ -62,6 +65,7 @@ final class ZeroClickModel
         $result = $this->score($query);
         $level = $result['score'] >= self::HIGH ? 'high' : ($result['score'] >= self::MEDIUM ? 'medium' : 'low');
         $adjustment = self::ADJUSTMENT[$level];
+        $compression = self::COMPRESSION[$level];
         $reasons = $result['reasons'] !== [] ? implode('; ', $result['reasons']) : 'no zero-click signal found';
         $value = sprintf(
             '%s (estimate): %s. Score %d: 3 or more high, 1–2 medium, 0 or less low.%s%s',
@@ -69,10 +73,10 @@ final class ZeroClickModel
             $reasons,
             $result['score'],
             $result['serpKnown'] ? '' : ' No results-page data for this query, so features such as AI Overviews are unknown.',
-            $adjustment < 0 ? sprintf(' When the results page answers the question, rankings earn fewer clicks: confidence %d; the click estimate is not reduced.', $adjustment) : '',
+            $compression < 1.0 ? sprintf(' When the results page answers the question, a ranking earns fewer clicks: the click estimate is multiplied by %.2f and confidence by %d.', $compression, $adjustment) : '',
         );
 
-        return ['level' => $level, 'score' => $result['score'], 'adjustment' => $adjustment, 'evidence' => [['label' => 'Zero-click risk', 'value' => $value]], 'sources' => $result['sources']];
+        return ['level' => $level, 'score' => $result['score'], 'adjustment' => $adjustment, 'compression' => $compression, 'evidence' => [['label' => 'Zero-click risk', 'value' => $value]], 'sources' => $result['sources']];
     }
 
     /** @return array{score: int, reasons: list<string>, sources: list<string>, serpKnown: bool} */

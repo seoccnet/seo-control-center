@@ -152,4 +152,42 @@ final class DeclineAndOutreachHttpTest extends TestCase
         $research->queue($project->id, $project->workspaceId, $kind, '', ['domain' => 'shop.acme.test'], null);
         $research->complete($project->id, $kind, '', array_values(array_filter($items, is_array(...))));
     }
+
+    /** #25: the stored competitor link gap is a source of outreach prospects. */
+    public function testLinkGapProspectsAreSuggested(): void
+    {
+        $research = $this->s->container->get(InMemoryResearch::class);
+        $outreach = $this->s->container->get(InMemoryOutreach::class);
+        $disavows = $this->s->container->get(InMemoryDisavows::class);
+        $project = $this->s->acmeProject;
+        $url = '/projects/' . $project->publicId . '/backlinks/outreach';
+        $owner = $this->s->loggedIn($this->s->owner);
+
+        $this->store($research, 'bl_domains', [(new ReferringDomain('already-linking.test', 40))->toArray()]);
+        $this->store($research, 'bl_gap', [
+            (new ReferringDomain('two-rivals.test', 70, 10, 5, null, null, 2))->toArray(),
+            (new ReferringDomain('three-rivals.test', 30, 12, 10, null, null, 3))->toArray(),
+            (new ReferringDomain('one-rival.test', 90, 5, 5, null, null, 1))->toArray(),
+            (new ReferringDomain('spammy.test', 60, 40, 55, null, null, 4))->toArray(),
+            (new ReferringDomain('already-linking.test', 50, 8, 5, null, null, 2))->toArray(),
+            (new ReferringDomain('disavowed.test', 80, 9, 5, null, null, 2))->toArray(),
+        ]);
+        $disavows->add($project->id, $project->workspaceId, ['disavowed.test' => 60], $this->s->owner->id);
+
+        $html = (string) $owner->get($url)->getBody();
+        self::assertStringContainsString('Links to competitors', $html);
+        self::assertMatchesRegularExpression('#<td>two-rivals\.test</td>\s*<td class="numeric">70</td>\s*<td class="small">Links to competitors<br><span class="muted">Links to 2 competitors</span>#', $html);
+        self::assertSame(1, preg_match('#<td>three-rivals\.test</td>#', $html));
+        self::assertLessThan(strpos($html, 'three-rivals.test'), strpos($html, 'two-rivals.test'), 'Rank times competitors decides the order: 70×2 before 30×3.');
+        self::assertStringNotContainsString('one-rival.test', $html, 'A site linking to one competitor is not a gap.');
+        self::assertStringNotContainsString('spammy.test', $html, 'A spam score of 30 or more is no prospect.');
+        self::assertStringNotContainsString('already-linking.test', $html, 'A site that links to us is not a prospect.');
+        self::assertStringNotContainsString('disavowed.test', $html, 'A disavowed site is not a prospect.');
+
+        $owner->get('/account');
+        $owner->post($url, ['action' => 'add', 'domain' => 'two-rivals.test', 'source' => 'gap']);
+        self::assertArrayHasKey('two-rivals.test', $outreach->entries[$project->id]);
+        self::assertSame('manual', $outreach->entries[$project->id]['two-rivals.test']['source'], 'The stored source column has no gap value yet.');
+        self::assertStringNotContainsString('two-rivals.test</td>', (string) $owner->get($url)->getBody(), 'An added prospect leaves the suggestions.');
+    }
 }

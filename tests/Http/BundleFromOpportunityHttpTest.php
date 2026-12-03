@@ -69,8 +69,15 @@ final class BundleFromOpportunityHttpTest extends TestCase
         $annotation = $s->container->make(AnnotationRepository::class)->list($s->acmeProject, null, null, 10, 0)[0];
         $plan = $s->container->make(InMemoryMeasurementPlans::class)->find($s->acmeProject, $annotation->publicId);
         self::assertNotNull($plan, 'A measurement plan is drafted on the recorded change.');
-        self::assertSame(['ctr', [self::URL], ['red shoes'], 28, null], [$plan['metric'], $plan['target_pages'], $plan['target_queries'], $plan['days'], $plan['baseline']]);
+        self::assertSame(['ctr', [self::URL], ['red shoes'], 28], [$plan['metric'], $plan['target_pages'], $plan['target_queries'], $plan['days']]);
         self::assertStringContainsString('“red shoes”', $plan['objective']);
+        // #18: the baseline is frozen with the plan, as MeasurementPlanService::draft() does.
+        self::assertNotNull($plan['baseline'], 'A deployed bundle freezes the baseline without anyone asking for it.');
+        self::assertSame(28, $plan['baseline']['targets']['expected_days'] ?? null);
+        self::assertSame([self::URL, 'red shoes'], $plan['baseline']['targets']['missing'] ?? [], 'No data was imported, and the snapshot says so instead of showing zeros.');
+        self::assertNull($plan['baseline']['controls'], 'Without control pages there is no control baseline.');
+        self::assertNotNull($plan['frozen_at']);
         self::assertSame('plan_drafted', $bundles->events[$bundleId][0]['kind']);
+        self::assertStringContainsString('baseline frozen', $bundles->events[$bundleId][0]['detail']);
     }
 }

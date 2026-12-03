@@ -63,8 +63,12 @@ final readonly class LinkStrengthService
                 $pages[$page->id] = $page;
             }
         }
-        $edges = $this->audits->links($audit->id);
-        $percentiles = LinkRank::percentiles(LinkRank::ranks(array_keys($pages), $edges));
+        $edges = $this->audits->linkClasses($audit->id);
+        // Weighted since #31: a menu or footer link is not worth a link in the text, and a nofollowed one passes nothing.
+        $percentiles = LinkRank::percentiles(LinkRank::ranks(array_keys($pages), array_map(
+            static fn(array $link): array => [$link[0], $link[1], LinkRank::weightFor($link[2], $link[4])],
+            $edges,
+        )));
         $inbound = $this->audits->inboundCounts($audit->id);
         $result['pages'] = count($pages);
         $result['links'] = count($edges);

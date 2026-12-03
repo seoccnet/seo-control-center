@@ -39,6 +39,10 @@ final class StructuredDataCheck
         };
         $haystack = self::normalise($text);
         $numbers = null;
+        // Yoast, Rank Math, Shopify and WooCommerce split one graph over @id
+        // references; resolve them first so linked nodes are validated too.
+        $ids = self::index($blocks);
+        $missing = [];
         foreach ($blocks as $block) {
             if (isset($block['error'])) {
                 $add(self::INVALID, 'JSON-LD', $block['error']);
@@ -59,6 +63,7 @@ final class StructuredDataCheck
                     $add(self::INVALID, self::typeName($root) ?? 'JSON-LD', $context === null ? 'No @context, so search engines do not read it as schema.org' : '@context is not schema.org');
                     continue;
                 }
+                $root = self::resolve($root, $ids, $missing);
                 $nodes = isset($root['@graph']) && is_array($root['@graph']) ? (array_is_list($root['@graph']) ? $root['@graph'] : [$root['@graph']]) : [$root];
                 foreach ($nodes as $node) {
                     if (is_array($node)) {
@@ -67,8 +72,83 @@ final class StructuredDataCheck
                 }
             }
         }
+        foreach (array_unique($missing) as $id) {
+            $add(self::INCOMPLETE, 'JSON-LD', sprintf('A reference points at @id "%s", which the page does not define', mb_substr($id, 0, 120)));
+        }
 
         return array_slice(array_values($problems), 0, self::MAX_PROBLEMS);
+    }
+
+    /**
+     * Every object that carries an @id, anywhere on the page, so a reference to
+     * it can be resolved.
+     *
+     * @param list<array{error?: string, json?: mixed}> $blocks
+     * @return array<string, array<mixed>>
+     */
+    private static function index(array $blocks): array
+    {
+        $ids = [];
+        $walk = static function (mixed $value, int $depth) use (&$walk, &$ids): void {
+            if ($depth > 6 || !is_array($value)) {
+                return;
+            }
+            $id = $value['@id'] ?? null;
+            // A bare reference defines nothing, so it must not answer for its own @id.
+            if (is_string($id) && $id !== '' && array_diff(array_keys($value), ['@id', '@type', '@context']) !== []) {
+                $ids[$id] ??= $value;
+            }
+            foreach ($value as $child) {
+                if (is_array($child)) {
+                    $walk($child, $depth + 1);
+                }
+            }
+        };
+        foreach ($blocks as $block) {
+            $walk($block['json'] ?? null, 0);
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Replaces every {"@id": "…"} reference with the object that defines it, so
+     * a referenced node is validated like an inline one. A reference that leads
+     * nowhere is collected in $missing; one that would loop is left as it is.
+     *
+     * @param array<string, array<mixed>> $ids
+     * @param list<string> $missing
+     * @param array<string, true> $seen
+     */
+    private static function resolve(mixed $value, array $ids, array &$missing, array $seen = [], int $depth = 0): mixed
+    {
+        if (!is_array($value) || $depth > 6) {
+            return $value;
+        }
+        $id = $value['@id'] ?? null;
+        if (is_string($id) && $id !== '' && array_diff(array_keys($value), ['@id', '@type', '@context']) === []) {
+            if (!isset($ids[$id])) {
+                // Only a fragment can mean nothing but this page. Yoast and Rank
+                // Math also link across pages by absolute @id, and those stay
+                // unresolved without a warning rather than being called broken.
+                if (str_starts_with($id, '#')) {
+                    $missing[] = $id;
+                }
+
+                return $value;
+            }
+            if (isset($seen[$id])) {
+                return $value;
+            }
+
+            return self::resolve($ids[$id], $ids, $missing, $seen + [$id => true], $depth + 1);
+        }
+        $out = [];
+        foreach ($value as $key => $child) {
+            $out[$key] = self::resolve($child, $ids, $missing, $seen, $depth + 1);
+        }
+
+        return $out;
     }
 
     /**

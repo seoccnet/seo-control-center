@@ -259,4 +259,38 @@ final class IssueDetectorTest extends TestCase
     {
         return array_values(array_filter(IssueDetector::detect($pages, [])['issues'], static fn(array $i): bool => $i['type'] === IssueType::MissingBusinessDetails));
     }
+
+    /** #31: a canonical only helps if it lands on an indexable page that stops there. */
+    public function testCanonicalTargetsAreValidatedThroughTheCrawledPages(): void
+    {
+        $page = static fn(int $id, string $path, ?string $canonical = null, bool $noindex = false, int $status = 200, ?string $redirectTo = null): AuditPage => new AuditPage(id: $id, url: 'https://shop.acme.test' . $path, depth: 1, state: 'done', statusCode: $status, contentType: 'text/html', redirectTo: $redirectTo, canonical: $canonical, noindex: $noindex);
+        $issuesFor = static function (array $pages, int $id): array {
+            /** @var list<AuditPage> $pages */
+            $issues = IssueDetector::detect($pages, [])['issues'];
+
+            return array_values(array_map(static fn(array $i): IssueType => $i['type'], array_filter($issues, static fn(array $i): bool => $i['pageId'] === $id)));
+        };
+
+        // A chain: /a → /b → /c. Only /a is in one: /b points straight at the end.
+        $chain = [$page(1, '/a', 'https://shop.acme.test/b'), $page(2, '/b', 'https://shop.acme.test/c'), $page(3, '/c')];
+        self::assertContains(IssueType::CanonicalChain, $issuesFor($chain, 1));
+        self::assertNotContains(IssueType::CanonicalChain, $issuesFor($chain, 2), 'A canonical pointing at the page that ends the chain is fine.');
+        self::assertNotContains(IssueType::CanonicalChain, $issuesFor($chain, 3), 'The page the chain ends on is fine.');
+
+        // A loop: /a → /b → /a. Trailing slash, "www." and the scheme must not hide it.
+        $loop = [$page(1, '/a', 'https://www.shop.acme.test/b/'), $page(2, '/b', 'http://shop.acme.test/a')];
+        self::assertContains(IssueType::CanonicalChain, $issuesFor($loop, 1));
+        self::assertContains(IssueType::CanonicalChain, $issuesFor($loop, 2));
+
+        // Targets that cannot be indexed: noindex, a redirect and an error.
+        self::assertContains(IssueType::CanonicalBroken, $issuesFor([$page(1, '/a', 'https://shop.acme.test/b'), $page(2, '/b', noindex: true)], 1));
+        self::assertContains(IssueType::CanonicalBroken, $issuesFor([$page(1, '/a', 'https://shop.acme.test/b'), $page(2, '/b', null, false, 301, 'https://shop.acme.test/c')], 1));
+        self::assertContains(IssueType::CanonicalBroken, $issuesFor([$page(1, '/a', 'https://shop.acme.test/b'), $page(2, '/b', null, false, 404)], 1));
+
+        // A target the audit did not crawl is unknown, not broken.
+        $unknown = [$page(1, '/a', 'https://shop.acme.test/never-crawled')];
+        self::assertContains(IssueType::CanonicalElsewhere, $issuesFor($unknown, 1));
+        self::assertNotContains(IssueType::CanonicalBroken, $issuesFor($unknown, 1));
+        self::assertNotContains(IssueType::CanonicalChain, $issuesFor($unknown, 1));
+    }
 }

@@ -12,6 +12,7 @@ use SeoControlCenter\Domain\Research\ResearchKeyword;
 use SeoControlCenter\Domain\SearchConsole\DimensionRow;
 use SeoControlCenter\Domain\SearchConsole\DimensionRows;
 use SeoControlCenter\Domain\SearchConsole\PerformanceDimension;
+use SeoControlCenter\Domain\SearchConsole\RowFilter;
 use SeoControlCenter\Domain\SearchConsole\SearchPerformanceReader;
 use SeoControlCenter\Domain\Shared\DateRange;
 use SeoControlCenter\Modules\AiVisibility\AiOverviewKeyword;
@@ -71,6 +72,8 @@ final readonly class SignalCollector
         private ?\SeoControlCenter\Modules\AiVisibility\AiCrawlerRepository $aiCrawlers = null,
         private ?\SeoControlCenter\Modules\ContentInventory\OverlapReviewRepository $overlaps = null,
         private ?\SeoControlCenter\Modules\Local\LocationRepository $localLocations = null,
+        private ?\SeoControlCenter\Modules\Rankings\TargetPageService $targetPageService = null,
+        private ?\SeoControlCenter\Domain\SerpHistory\SerpEventRepository $serpEvents = null,
     ) {}
 
     public function collect(int $projectId, int $workspaceId): ProjectSignals
@@ -78,6 +81,8 @@ final readonly class SignalCollector
         $window = null;
         $queries = $pages = [];
         $googleQueries = [];
+        /** @var array{rows: list<DimensionRow>, complete: bool} $targeted */
+        $targeted = ['rows' => [], 'complete' => false];
         $bingQueries = [];
         $bingPages = [];
         $googlePages = [];
@@ -101,7 +106,11 @@ final readonly class SignalCollector
                 $searchSources[] = 'search_console';
                 $trendSnapshot = $this->trends->snapshot($projectId, $range);
                 $queries = $trendSnapshot->queries;
-                $googleQueries = $queries;
+                // The snapshot is the top rows by impressions, which hides the long
+                // tail the position-based rules exist to find (#28).
+                $targeted = $this->targetedQueries($projectId, $range);
+                $googleQueries = DimensionRows::union($queries, $targeted['rows']);
+                $queries = $googleQueries;
                 $pages = $trendSnapshot->pages;
                 $googlePages = $pages;
             }
@@ -118,6 +127,10 @@ final readonly class SignalCollector
         if ($googleFresh && $span !== null && $range !== null) {
             $previousPages = $trendSnapshot->previousPages ?? [];
         }
+        // #29: a page can decay for four quarters while its sitemap date stays
+        // recent, so the decline is read from Search Console rather than page dates.
+        $decline = (new \SeoControlCenter\Modules\SearchConsole\SlowDeclineService($this->searchConsole))->reportFor($projectId);
+        $slowDecline = $decline['enoughData'] ? $decline['rows'] : [];
 
         $settings = $this->rankings->settings($projectId);
         $latest = $this->rankings->latestDay($projectId, $settings->device);
@@ -227,7 +240,7 @@ final readonly class SignalCollector
         $queryPageState = $at($queryPageSpan['last'] ?? null, 7);
         $queryPages = $googleFresh && $range !== null && $queryPageState['status'] === 'available' ? $this->pageRepository->queries($projectId, $range) : [];
         $coverage = [
-            'query_sample' => ['status' => ($trendSnapshot !== null && $trendSnapshot->queryCount <= self::ROW_LIMIT || !$googleFresh && $bingInWindow) && count($bingQueries) < self::ROW_LIMIT ? 'available' : 'missing', 'date' => $span['last'] ?? $bingSpan['last'] ?? null, 'notice' => $trendSnapshot !== null ? sprintf('Analysis covers top %d of %d Google queries by impressions%s', min(self::ROW_LIMIT, $trendSnapshot->queryCount), $trendSnapshot->queryCount, count($bingQueries) >= self::ROW_LIMIT ? '; Bing sample may be truncated' : '') : 'Google query sample unavailable; Bing total unknown'],
+            'query_sample' => ['status' => (($trendSnapshot !== null && $trendSnapshot->queryCount <= self::ROW_LIMIT) || $targeted['complete'] || !$googleFresh && $bingInWindow) && count($bingQueries) < self::ROW_LIMIT ? 'available' : 'missing', 'date' => $span['last'] ?? $bingSpan['last'] ?? null, 'notice' => $trendSnapshot !== null ? sprintf('Analysis covers the top %d of %d Google queries by impressions%s%s', min(self::ROW_LIMIT, $trendSnapshot->queryCount), $trendSnapshot->queryCount, $targeted['complete'] ? ' plus the complete position bands the rules ask for (positions 4–20, page one, largest click losses)' : ' plus up to ' . self::ROW_LIMIT . ' rows from each position band the rules ask for (a band was itself truncated)', count($bingQueries) >= self::ROW_LIMIT ? '; Bing sample may be truncated' : '') : 'Google query sample unavailable; Bing total unknown'],
             'page_sample' => ['status' => ($trendSnapshot !== null && $trendSnapshot->pageCount <= self::ROW_LIMIT || !$googleFresh && $bingInWindow) && count($bingPages) < self::ROW_LIMIT ? 'available' : 'missing', 'date' => $span['last'] ?? $bingSpan['last'] ?? null, 'notice' => $trendSnapshot !== null ? sprintf('Analysis covers top %d of %d Google pages by impressions%s', min(self::ROW_LIMIT, $trendSnapshot->pageCount), $trendSnapshot->pageCount, count($bingPages) >= self::ROW_LIMIT ? '; Bing sample may be truncated' : '') : 'Google page sample unavailable; Bing total unknown'],
             'google_page_sample' => ['status' => $trendSnapshot !== null && $trendSnapshot->pageCount <= self::ROW_LIMIT ? 'available' : 'missing', 'date' => $span['last'] ?? null, ...($trendSnapshot !== null ? ['notice' => sprintf('Analysis covers top %d of %d Google pages by impressions', min(self::ROW_LIMIT, $trendSnapshot->pageCount), $trendSnapshot->pageCount)] : [])],
             'ga4' => $ga4State,
@@ -372,7 +385,7 @@ final readonly class SignalCollector
             $profile,
             array_values(array_filter($vitals, fn(\SeoControlCenter\Domain\WebVitals\WebVitalRecord $r): bool => $r->periodTo !== null && $r->periodTo >= $this->clock->now()->modify('-35 days')->format('Y-m-d') && $r->periodTo <= $this->clock->now()->format('Y-m-d'))),
             $coverage,
-            \SeoControlCenter\Domain\Opportunities\CtrModel::train($googleQueries, $domain, $brandTerms),
+            \SeoControlCenter\Domain\Opportunities\CtrModel::train($googleQueries, $domain, $brandTerms)->withSegments(self::ctrSegments($googleQueries, $aiOverviews, $coverage['serp_landscape']['status'] === 'available' ? $serps : []), $domain, $brandTerms),
             $searchSources,
             $googlePages,
             [...$this->confidence->observations($projectId, $settings->device, $range ?? DateRange::endingOn($now->format('Y-m-d'), self::WINDOW_DAYS)), ...array_map(static fn(DimensionRow $row): \SeoControlCenter\Domain\Opportunities\ConfidenceObservation => new \SeoControlCenter\Domain\Opportunities\ConfidenceObservation('query', $row->key, 'bing', (int) $row->metrics->impressions, (int) $row->metrics->clicks, $row->metrics->position, null, 1, $bingSpan['last'] ?? ''), $bingQueries)],
@@ -406,7 +419,166 @@ final readonly class SignalCollector
             ($coverage['near_duplicates']['status'] ?? 'missing') === 'available' ? $nearDuplicates : [],
             $napCheck,
             $localReviews,
+            self::volatility($this->rankings->volatility($projectId, $settings->device, $now->modify('-90 days')->format('Y-m-d'))),
+            $slowDecline,
+            self::emerging($this->searchConsole, $projectId, $keywords),
+            $this->targetPages($projectId, $workspaceId),
+            $this->serpChanges($projectId, $settings->device),
         );
+    }
+
+    /**
+     * Results-page changes of the last two weeks that are worth acting on (#29):
+     * a page-type shift, or a tracked competitor entering the top 10 above us.
+     * Older events are history, not a to-do, so they stay on the SERP changes page.
+     *
+     * @return list<\SeoControlCenter\Domain\SerpHistory\SerpEvent>
+     */
+    private function serpChanges(int $projectId, \SeoControlCenter\Domain\Rankings\SerpDevice $device): array
+    {
+        if ($this->serpEvents === null) {
+            return [];
+        }
+        $events = $this->serpEvents->list($projectId, $device->value, [
+            'kinds' => [\SeoControlCenter\Domain\SerpHistory\SerpChangeDetector::FORMAT_SHIFT, \SeoControlCenter\Domain\SerpHistory\SerpChangeDetector::COMPETITOR_ENTERED],
+            'from' => $this->clock->now()->modify('-14 days')->format('Y-m-d'),
+        ], self::KEYWORD_LIMIT, 0);
+        $kept = [];
+        foreach ($events as $event) {
+            // A competitor entering below us changed nothing about our place.
+            if ($event->kind === \SeoControlCenter\Domain\SerpHistory\SerpChangeDetector::COMPETITOR_ENTERED && ($event->detail['above_you'] ?? false) !== true) {
+                continue;
+            }
+            $kept[] = $event;
+        }
+
+        return $kept;
+    }
+
+    /**
+     * Keywords whose ranking page is not the chosen one, or keeps changing (#29).
+     * Only those two cases are carried: a keyword that ranks where it should is
+     * not a cannibalization signal, and the full list would bloat every run.
+     *
+     * @return list<array{id: string, keyword: string, volume: ?int, checkedOn: string, position: ?int, url: ?string, target: ?string, status: string, switches: int, pages: list<string>}>
+     */
+    private function targetPages(int $projectId, int $workspaceId): array
+    {
+        if ($this->targetPageService === null) {
+            return [];
+        }
+        $rows = [];
+        foreach ($this->targetPageService->rowsFor($projectId, $workspaceId)['rows'] as $row) {
+            // "other" and the switch count both come from the target pages view.
+            if ($row['status'] === 'other' || $row['switches'] >= 2) {
+                $rows[] = $row;
+                if (count($rows) >= self::KEYWORD_LIMIT) {
+                    break;
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Searches that are new rather than merely small (#29): the same rows the
+     * New queries page shows, without needing a person to authorize.
+     *
+     * @param list<\SeoControlCenter\Domain\Rankings\RankedKeyword> $keywords tracked keywords, so a new search that is already tracked is not repeated
+     * @return list<array{query: string, metrics: \SeoControlCenter\Domain\SearchConsole\Metrics, firstTime: bool, tracked: bool}>
+     */
+    private static function emerging(\SeoControlCenter\Domain\SearchConsole\SearchPerformanceReader $reader, int $projectId, array $keywords): array
+    {
+        $tracked = [];
+        foreach ($keywords as $keyword) {
+            $tracked[mb_strtolower($keyword->keyword)] = true;
+        }
+        $rows = \SeoControlCenter\Modules\SearchConsole\NewQueriesService::emerging($reader, $projectId, $tracked);
+
+        return $rows['complete'] ? $rows['rows'] : [];
+    }
+
+    /**
+     * The project's latest ranking volatility (#29). On a turbulent day most
+     * tracked keywords moved at once, so one keyword dropping says little
+     * about its page.
+     *
+     * @param list<array{date: string, pairs: int, moved: int, average: float}> $days
+     */
+    private static function volatility(array $days): string
+    {
+        $latest = \SeoControlCenter\Domain\Rankings\Volatility::assess($days)['latest'];
+
+        return $latest['level'] ?? \SeoControlCenter\Domain\Rankings\Volatility::UNKNOWN;
+    }
+
+    /**
+     * Queries the rules look for by position rather than by total impressions
+     * (#28). The trend snapshot keeps the top rows by impressions, so a
+     * high-intent long-tail query at position 8 with 300 impressions stayed
+     * invisible to QuickWinRule, LowCtrRule and ClickErosionRule. Each band is
+     * bounded by the same row limit, so memory and query time stay predictable.
+     * `complete` says whether every band came back short of its limit, which is
+     * what makes the sample usable for those rules even when the impression cap
+     * truncated the snapshot.
+     *
+     * @return array{rows: list<DimensionRow>, complete: bool}
+     */
+    private function targetedQueries(int $projectId, DateRange $range): array
+    {
+        $bands = [
+            // Quick wins: positions a page can still move from, with enough demand to matter.
+            [new RowFilter(minImpressions: 100, minPosition: 4.0, maxPosition: 20.0, sort: 'impressions'), true],
+            // Low CTR: page one, where a snippet change actually acts.
+            [new RowFilter(minImpressions: 200, minPosition: 1.0, maxPosition: 10.0, sort: 'impressions'), true],
+            // Click erosion: the largest click losses, whatever their size. This one is
+            // a top-N by change, so reaching its limit says nothing about the position bands.
+            [new RowFilter(minImpressions: 100, sort: 'clicks_change', descending: false), false],
+        ];
+        $rows = [];
+        $complete = true;
+        foreach ($bands as [$filter, $counts]) {
+            $result = $this->searchConsole->matching($projectId, PerformanceDimension::Query, $range, $filter, self::ROW_LIMIT);
+            if ($counts && count($result['rows']) >= self::ROW_LIMIT) {
+                $complete = false;
+            }
+            foreach ($result['rows'] as $row) {
+                $rows[] = new DimensionRow($row->key, $row->current);
+            }
+        }
+
+        return ['rows' => $rows, 'complete' => $complete];
+    }
+
+    /**
+     * The CTR curve split by whether the results page shows an AI Overview, so
+     * a position is compared with like-for-like pages (#28). Device segments
+     * are not trained: Search Console stores device totals here, not
+     * query × device rows, so there is nothing honest to learn from.
+     *
+     * @param list<DimensionRow> $rows
+     * @param list<array{keyword: string, position: int|null, cited: bool, domains: list<string>}> $overviews
+     * @param array<string, \SeoControlCenter\Domain\Opportunities\SerpLandscape> $serps
+     * @return array<string, list<DimensionRow>>
+     */
+    private static function ctrSegments(array $rows, array $overviews, array $serps): array
+    {
+        $withOverview = [];
+        foreach ($overviews as $overview) {
+            $withOverview[\SeoControlCenter\Domain\Keywords\Keyword::normalize($overview['keyword'])] = true;
+        }
+        foreach ($serps as $query => $serp) {
+            if ($serp->aiOverview) {
+                $withOverview[\SeoControlCenter\Domain\Keywords\Keyword::normalize((string) $query)] = true;
+            }
+        }
+        $segments = ['aio' => [], 'organic' => []];
+        foreach ($rows as $row) {
+            $segments[isset($withOverview[\SeoControlCenter\Domain\Keywords\Keyword::normalize($row->key)]) ? 'aio' : 'organic'][] = $row;
+        }
+
+        return $segments;
     }
 
     /**

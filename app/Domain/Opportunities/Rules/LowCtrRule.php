@@ -54,9 +54,30 @@ final class LowCtrRule implements OpportunityRule
         if ($m->impressions < self::MIN_IMPRESSIONS || $m->position <= 0 || $m->position > self::MAX_POSITION) {
             return false;
         }
-        $expected = $signals?->expectedCtr((int) round($m->position)) ?? Visibility::ctr((int) round($m->position));
+        $segment = $signals !== null ? self::segment($row, $signals) : null;
+        $expected = $signals?->expectedCtr($m->position, $segment) ?? Visibility::ctr((int) round($m->position));
 
         return $expected > 0 && \SeoControlCenter\Domain\Opportunities\CtrModel::upper($m->clicks, $m->impressions) < $expected * self::RATIO;
+    }
+
+    /**
+     * The CTR curve that fits this row. Results pages with an AI Overview earn
+     * fewer clicks, so comparing them with the site-wide curve reported false
+     * low-CTR findings on exactly those queries (#28). Null when the site has
+     * no stored AI Overview curve, which keeps the pooled one.
+     */
+    private static function segment(DimensionRow $row, ProjectSignals $signals): ?string
+    {
+        if ($signals->ctrModel?->hasSamples('aio') !== true) {
+            return null;
+        }
+        foreach ($signals->aiOverviews as $overview) {
+            if (\SeoControlCenter\Domain\Keywords\Keyword::normalize($overview['keyword']) === \SeoControlCenter\Domain\Keywords\Keyword::normalize($row->key)) {
+                return 'aio';
+            }
+        }
+
+        return 'organic';
     }
 
     private function check(string $kind, DimensionRow $row, ProjectSignals $signals): ?Opportunity
@@ -65,8 +86,10 @@ final class LowCtrRule implements OpportunityRule
             return null;
         }
         $m = $row->metrics;
-        $expected = $signals->expectedCtr((int) round($m->position));
+        $segment = self::segment($row, $signals);
+        $expected = $signals->expectedCtr($m->position, $segment);
         $actual = $m->ctr();
+        // The note is about an observed AI Overview, whatever curve was used for the expectation.
         $aiOverview = false;
         foreach ($signals->aiOverviews as $overview) {
             if ($kind === 'query' && \SeoControlCenter\Domain\Keywords\Keyword::normalize($overview['keyword']) === \SeoControlCenter\Domain\Keywords\Keyword::normalize($row->key)) {
@@ -89,7 +112,7 @@ final class LowCtrRule implements OpportunityRule
                 Format::percent($actual),
             ),
             [
-                ['label' => 'CTR model', 'value' => $signals->ctrBasis((int) round($m->position))],
+                ['label' => 'CTR model', 'value' => $signals->ctrBasis($m->position, $segment)],
                 ['label' => 'Statistical check', 'value' => sprintf('95%% Wilson upper CTR %.2f%% < half expected %.2f%%', \SeoControlCenter\Domain\Opportunities\CtrModel::upper($m->clicks, $m->impressions) * 100, $expected * 50)],
                 ['label' => $kind === 'query' ? 'Query' : 'Page', 'value' => $row->key],
                 ['label' => 'Impressions', 'value' => Format::int($m->impressions) . ' (' . $signals->searchConsoleWindow . ')'],

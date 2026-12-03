@@ -45,12 +45,26 @@ final readonly class TargetPageService
      */
     public function report(User $user, Project $project, string $filter): array
     {
-        $device = $this->rankings->settings($project->id)->device;
+        return [
+            ...$this->rowsFor($project->id, $project->workspaceId, $filter),
+            'canEdit' => $this->projects->can($user, Permission::ProjectsEdit, $project),
+        ];
+    }
+
+    /**
+     * The same rows without a person to authorize, for the opportunity analysis
+     * that runs in a job (#29).
+     *
+     * @return array{filter: string, counts: array<string, int>, rows: list<array{id: string, keyword: string, volume: ?int, checkedOn: string, position: ?int, url: ?string, target: ?string, status: string, switches: int, pages: list<string>}>}
+     */
+    public function rowsFor(int $projectId, int $workspaceId, string $filter = 'all'): array
+    {
+        $device = $this->rankings->settings($projectId)->device;
         $since = $this->clock->now()->modify('-' . self::DAYS . ' days')->format('Y-m-d');
-        $targets = $this->targets->targets($project->id);
+        $targets = $this->targets->targets($projectId);
         $rows = [];
         $counts = [self::OTHER => 0, self::SWITCHING => 0, self::NO_TARGET => 0, self::NOT_RANKING => 0, self::MATCH => 0];
-        foreach ($this->rankings->urlHistory($project->id, $project->workspaceId, $device, $since) as $id => $keyword) {
+        foreach ($this->rankings->urlHistory($projectId, $workspaceId, $device, $since) as $id => $keyword) {
             $latest = $keyword['checks'][count($keyword['checks']) - 1];
             $switches = 0;
             $previous = null;
@@ -98,12 +112,7 @@ final readonly class TargetPageService
         $rank = [self::OTHER => 0, self::NOT_RANKING => 1, self::NO_TARGET => 2, self::MATCH => 3];
         usort($rows, static fn(array $a, array $b): int => [$rank[$a['status']], $b['switches'] >= self::SWITCHES, $b['volume'] ?? -1, $a['keyword']] <=> [$rank[$b['status']], $a['switches'] >= self::SWITCHES, $a['volume'] ?? -1, $b['keyword']]);
 
-        return [
-            'filter' => $filter,
-            'canEdit' => $this->projects->can($user, Permission::ProjectsEdit, $project),
-            'counts' => $counts,
-            'rows' => $rows,
-        ];
+        return ['filter' => $filter, 'counts' => $counts, 'rows' => $rows];
     }
 
     /**

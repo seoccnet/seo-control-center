@@ -1,6 +1,6 @@
 # Opportunity evidence workflow
 
-Use opportunities_list filters type, page_url, min_impact, effort and data_basis to narrow the stored evidence. view: weekly returns at most ten findings with at most three per primary type. optional opportunity_id returns scoped detail, formulas, source coverage, confidence reasons and supporting findings. status: snoozed lists the saved resume date. MCP stays read-only; suggest the existing authenticated detail controls for snooze or status changes.
+Use opportunities_list filters type, page_url, min_impact, effort and data_basis to narrow the stored evidence. view: weekly returns at most ten findings with at most three per primary type. optional opportunity_id returns scoped detail, formulas, source coverage, confidence reasons and supporting findings. status: snoozed lists the saved resume date. A decision can be written over MCP with opportunity_set_status (open, done, dismissed, snoozed with snooze_until) when the token carries opportunities:write; pass expected_status and a fresh client_request_id, and ask the user for an explicit yes first. Without that scope, send them to the authenticated detail controls in the app.
 
 One primary finding represents each normalized query or page, with other rule observations attached as supporting evidence. Do not add estimates from overlapping rules. Done, dismissed and snoozed decisions suppress equivalent open findings. An incomplete 5,000-row catalog withholds open groups. Missing/stale imports never prove resolution.
 
