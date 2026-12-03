@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.2.0] — 2026-12-03 — Visual stats & reorganized Overview (Growth & risks + Why it changed)
+
+- **Growth & risks balanced layout & visual stats.** Reorganized `.overview-section-grid.is-growth` into a balanced 2-column desktop layout (eliminating the uneven 3-column void); added Primer mini-stat strips for Site Audit (`Crawled pages`, `Errors`, `Warnings`), Backlink movement (`Referring domains` & `Backlinks` with net-change delta pills), Keyword Research (`Tracked` vs `Untracked`), and Competitive Visibility (`Your visibility`, `Checked keywords`, `AI Overview citations`); added severity badges + inline impression bars on audit findings, position pills + impression bars on *Within reach* queries, violet volume bars + evidence badges on untracked keywords, and horizontal visibility bars + color-coded `Δ index` pills on competitors.
+- **Why it changed visual stats & stacked rank bar.** Added top gain/loss summary pills and inline gain/loss magnitude bars to *What moved*; added a `Top 3` / `Top 10` / `Checked` stat strip, a GitHub-style stacked horizontal position distribution bar with bucket swatches, and color-coded `Δ same cohort` pills to *Where keywords rank*; added monospace date pills and color-coded click-delta badges to *Recent SEO changes*; and added session proportion bars + event-rate pills to *Landing-page outcomes*.
+
 ## [2.1.0] — 2026-12-03 — Payload compression, Phase 2 AI Search & automation, and theme toggle fix
 
 - **Dark mode theme toggle fix.** Fixed CSS rule order in `github-ui.css` so dark mode displays only the Sun icon and light mode displays only the Moon icon.
