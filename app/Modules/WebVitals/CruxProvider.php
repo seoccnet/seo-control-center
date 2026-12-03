@@ -27,7 +27,7 @@ final readonly class CruxProvider implements WebVitalsProvider
                 'POST',
                 self::ENDPOINT,
                 ['X-Goog-Api-Key' => $apiKey, 'Content-Type' => 'application/json', 'Accept' => 'application/json'],
-                json_encode(['url' => $url, 'formFactor' => $formFactor, 'metrics' => ['largest_contentful_paint', 'interaction_to_next_paint', 'cumulative_layout_shift']], JSON_THROW_ON_ERROR),
+                json_encode(['url' => $url, 'formFactor' => $formFactor, 'metrics' => ['largest_contentful_paint', 'interaction_to_next_paint', 'cumulative_layout_shift', 'experimental_time_to_first_byte']], JSON_THROW_ON_ERROR),
                 ['chromeuxreport.googleapis.com'],
                 maxBytes: 262144
             );
@@ -95,7 +95,8 @@ final readonly class CruxProvider implements WebVitalsProvider
         $lcp = $metric('largest_contentful_paint');
         $inp = $metric('interaction_to_next_paint');
         $cls = $metric('cumulative_layout_shift');
-        if ($lcp === null && $inp === null && $cls === null) {
+        $ttfb = $metric('experimental_time_to_first_byte');
+        if ($lcp === null && $inp === null && $cls === null && $ttfb === null) {
             throw new IntegrationException('Chrome UX Report returned no valid field metrics.', true);
         }
         return new WebVitalRecord(
@@ -107,7 +108,64 @@ final readonly class CruxProvider implements WebVitalsProvider
             $to,
             $now,
             formFactor: $formFactor,
+            ttfb: $ttfb,
         );
+    }
+
+    /**
+     * Fetches origin-level CrUX field data as a site-wide fallback for low-traffic URLs (#37).
+     */
+    public function fetchOrigin(string $origin, #[\SensitiveParameter] string $apiKey, string $formFactor = 'PHONE'): WebVitalRecord
+    {
+        if (!in_array($formFactor, ['PHONE', 'DESKTOP'], true)) {
+            throw new \InvalidArgumentException('Unsupported CrUX device.');
+        }
+        $origin = rtrim(trim($origin), '/');
+        try {
+            $response = $this->http->send(
+                'POST',
+                self::ENDPOINT,
+                ['X-Goog-Api-Key' => $apiKey, 'Content-Type' => 'application/json', 'Accept' => 'application/json'],
+                json_encode(['origin' => $origin, 'formFactor' => $formFactor, 'metrics' => ['largest_contentful_paint', 'interaction_to_next_paint', 'cumulative_layout_shift', 'experimental_time_to_first_byte']], JSON_THROW_ON_ERROR),
+                ['chromeuxreport.googleapis.com'],
+                maxBytes: 262144
+            );
+        } catch (HttpClientException $e) {
+            throw new IntegrationException('Could not reach the Chrome UX Report API.', $e->retryable);
+        }
+        $now = $this->clock->now()->format('Y-m-d H:i:s');
+        if ($response->status === 404) {
+            return new WebVitalRecord($origin, null, null, null, null, null, $now, 'no_data', $formFactor, scope: 'origin');
+        }
+        if ($response->status !== 200) {
+            throw new IntegrationException('Chrome UX Report refused the origin request (HTTP ' . $response->status . ').', $response->status === 429 || $response->status >= 500);
+        }
+        $data = $response->json();
+        $record = $data['record'] ?? null;
+        if ($response->truncated || !is_array($record)) {
+            throw new IntegrationException('Chrome UX Report returned an invalid origin record.', true);
+        }
+        $key = $record['key'] ?? null;
+        $from = self::date($record['collectionPeriod']['firstDate'] ?? null);
+        $to = self::date($record['collectionPeriod']['lastDate'] ?? null);
+        if (!is_array($key) || ($key['origin'] ?? null) !== $origin || ($key['formFactor'] ?? null) !== $formFactor
+            || $from === null || $to === null || $from > $to || $to > substr($now, 0, 10)) {
+            throw new IntegrationException('Chrome UX Report returned mismatched origin data or collection dates.', true);
+        }
+        $metrics = is_array($record['metrics'] ?? null) ? $record['metrics'] : [];
+        $metric = static function (string $name) use ($metrics): ?float {
+            $value = $metrics[$name]['percentiles']['p75'] ?? null;
+            return is_numeric($value) && is_finite((float) $value) && (float) $value >= 0 ? (float) $value : null;
+        };
+        $lcp = $metric('largest_contentful_paint');
+        $inp = $metric('interaction_to_next_paint');
+        $cls = $metric('cumulative_layout_shift');
+        $ttfb = $metric('experimental_time_to_first_byte');
+        if ($lcp === null && $inp === null && $cls === null && $ttfb === null) {
+            throw new IntegrationException('Chrome UX Report returned no valid origin field metrics.', true);
+        }
+
+        return new WebVitalRecord($origin, $lcp, $inp, $cls, $from, $to, $now, formFactor: $formFactor, ttfb: $ttfb, scope: 'origin');
     }
 
     private static function date(mixed $date): ?string

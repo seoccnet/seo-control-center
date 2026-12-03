@@ -45,6 +45,35 @@ final readonly class IndexingService
         return $binding === null ? null : $this->data->find($project->id, $binding, $url);
     }
 
+    /**
+     * Diagnoses why a URL is excluded ("Crawled - currently not indexed" or "Discovered - currently not indexed")
+     * using stored SiteAudit signals (#36).
+     *
+     * @return list<array{cause: string, action: string}>
+     */
+    public static function diagnoseExclusion(string $coverageState, ?int $depth, ?int $inboundLinks, ?int $wordCount, bool $nearDuplicate): array
+    {
+        $state = strtolower(trim($coverageState));
+        if (!str_contains($state, 'not indexed')) {
+            return [];
+        }
+        $causes = [];
+        if ($nearDuplicate) {
+            $causes[] = ['cause' => 'Near-duplicate content', 'action' => 'Consolidate overlapping pages with a 301 redirect or canonical tag, or differentiate the page uniquely.'];
+        }
+        if ($wordCount !== null && $wordCount < 250) {
+            $causes[] = ['cause' => sprintf('Thin content (%d words)', $wordCount), 'action' => 'Expand with original, useful detail or merge into a stronger parent page.'];
+        }
+        if ($inboundLinks !== null && $inboundLinks <= 1) {
+            $causes[] = ['cause' => sprintf('Weak internal linking (%d internal link%s)', $inboundLinks, $inboundLinks === 1 ? '' : 's'), 'action' => 'Add contextual internal links from relevant high-traffic pages.'];
+        }
+        if ($depth !== null && $depth >= 4) {
+            $causes[] = ['cause' => sprintf('Deep click depth (%d clicks from home)', $depth), 'action' => 'Surface the URL closer to the homepage or category hub.'];
+        }
+
+        return $causes;
+    }
+
     /** @return array<string, mixed> */
     public function listing(Project $project, string $search, string $filter, int $page): array
     {

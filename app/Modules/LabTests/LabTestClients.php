@@ -29,7 +29,7 @@ final readonly class LabTestClients implements LabTestProviders
 
     public function pageSpeed(string $url, string $device, #[\SensitiveParameter] string $apiKey): LabResult
     {
-        $query = http_build_query(['url' => $url, 'strategy' => $device === LabProfile::DESKTOP ? 'desktop' : 'mobile', 'category' => 'performance'], '', '&', PHP_QUERY_RFC3986);
+        $query = http_build_query(['url' => $url, 'strategy' => $device === LabProfile::DESKTOP ? 'desktop' : 'mobile', 'category' => 'performance'], '', '&', PHP_QUERY_RFC3986) . '&category=seo';
         try {
             $response = $this->http->send('GET', self::PAGESPEED . '?' . $query, ['X-Goog-Api-Key' => $apiKey, 'Accept' => 'application/json'], null, ['www.googleapis.com'], self::MAX_BYTES);
         } catch (HttpClientException $e) {

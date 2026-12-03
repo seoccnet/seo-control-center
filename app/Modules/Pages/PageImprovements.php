@@ -80,6 +80,30 @@ final class PageImprovements
                 'evidence' => array_values(array_map(static fn(array $row): string => $row['title'] . ' · ' . $row['explanation'], array_slice($details['opportunities'], 0, 3))),
                 'next_action' => 'Review each opportunity’s supporting evidence and choose the next useful task.', 'section' => 'page-opportunities'];
         }
+        $vitals = $details['web_vitals'] ?? null;
+        if ($vitals instanceof \SeoControlCenter\Domain\WebVitals\WebVitalRecord && $vitals->severity() === 'poor') {
+            $items[] = ['id' => 'core_web_vitals', 'priority' => 95, 'title' => 'Fix poor Core Web Vitals (' . implode(', ', $vitals->poorMetrics()) . ')',
+                'evidence' => [sprintf('CrUX %s p75 metrics rated Poor: %s.', $vitals->formFactor, implode(', ', $vitals->poorMetrics()))],
+                'next_action' => 'Optimize LCP image/server response, reduce main-thread JS blocking (INP), and reserve media dimensions (CLS).', 'section' => 'page-speed'];
+        }
+        $inspection = is_array($details['inspection'] ?? null) ? $details['inspection'] : null;
+        if ($inspection !== null) {
+            $blockers = [];
+            if (($inspection['not_indexed'] ?? false) === true) {
+                $blockers[] = 'URL Inspection reports this page is not indexed.';
+            }
+            if (($inspection['canonical_mismatch'] ?? false) === true) {
+                $blockers[] = 'Google selected a different canonical URL than declared.';
+            }
+            if (($inspection['rich_result_errors'] ?? false) === true) {
+                $blockers[] = 'Rich result structured data errors were reported.';
+            }
+            if ($blockers !== []) {
+                $items[] = ['id' => 'indexing_blocker', 'priority' => 98, 'title' => 'Resolve Google indexing blockers',
+                    'evidence' => $blockers,
+                    'next_action' => 'Check canonical tags, robots directives, internal links, and structured data validity in URL Inspection.', 'section' => 'page-indexing'];
+            }
+        }
         usort($items, static fn(array $a, array $b): int => $b['priority'] <=> $a['priority']);
         return $items;
     }

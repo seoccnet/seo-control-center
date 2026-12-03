@@ -53,21 +53,56 @@ final readonly class AiVisibilityService
         $audit = $this->siteAudits->latest($project->id, 'completed');
         $range = DateRange::endingOn($this->clock->now()->modify('-1 day')->format('Y-m-d'), 28);
         $pages = [];
+        $seen = [];
         foreach ($this->searchConsole->top($project->id, PerformanceDimension::Page, $range, self::CITATION_PAGES) as $row) {
-            $page = null;
-            if ($audit !== null) {
-                $page = $this->siteAudits->findPage($audit->id, $row->key);
-                // Search Console and the crawler may differ in the trailing slash.
-                $page ??= $this->siteAudits->findPage($audit->id, str_ends_with($row->key, '/') ? rtrim($row->key, '/') : $row->key . '/');
+            $seen[$row->key] = true;
+            $pages[] = $this->evaluateCitationUrl($audit, $row->key, $row->metrics->clicks);
+        }
+
+        // Also evaluate AIO Citation Gap URLs: pages ranking in organic top 10 for keywords
+        // where an AI Overview is present and competitors are cited instead of the project (#33).
+        $device = $this->rankings->settings($project->id)->device;
+        $latestDate = $this->overviews->latestDate($project->id, $device);
+        if ($latestDate !== null) {
+            $gapKeywords = [];
+            foreach ($this->overviews->keywords($project->id, $device, $latestDate, true, 100, 0) as $kw) {
+                if ($kw->present && $kw->ownPosition === null && $kw->organicPosition !== null && $kw->organicPosition <= 10) {
+                    $gapKeywords[$kw->publicId] = $kw->keyword;
+                }
             }
-            $crawled = $page !== null && $page->isHtml();
-            // Articles by markup (Article structured data, og:type article) or by address (a blog or guide folder).
-            $article = $crawled && ($page->isArticle() || ContentRefreshRule::article($row->key));
-            $checks = $crawled ? CitationReadiness::checks($page->hasAuthor, $page->schemaTypes, $page->sourceLinks, $page->citation, $article) : [];
-            $pages[] = ['url' => $row->key, 'clicks' => $row->metrics->clicks, 'crawled' => $crawled, 'article' => $article, 'checks' => $checks, 'score' => CitationReadiness::score($checks, $article)];
+            if ($gapKeywords !== []) {
+                $gapUrls = [];
+                foreach ($this->rankings->keywords($project->id, $project->workspaceId, $device, 500, 0) as $ranked) {
+                    if (isset($gapKeywords[$ranked->publicId]) && $ranked->url !== null && $ranked->url !== '' && !isset($seen[$ranked->url])) {
+                        $gapUrls[$ranked->url] = true;
+                    }
+                }
+                foreach (array_slice(array_keys($gapUrls), 0, self::CITATION_PAGES) as $url) {
+                    $pages[] = $this->evaluateCitationUrl($audit, $url, 0);
+                }
+            }
         }
 
         return ['auditDate' => $audit?->finishedAt !== null ? substr($audit->finishedAt, 0, 10) : null, 'pages' => $pages];
+    }
+
+    /**
+     * @return array{url: string, clicks: int, crawled: bool, article: bool, checks: list<array{key: string, label: string, tested: string, hint: string, passed: ?bool}>, score: array{passed: int, known: int, unknown: int}}
+     */
+    private function evaluateCitationUrl(?\SeoControlCenter\Modules\SiteAudit\SiteAudit $audit, string $url, int $clicks): array
+    {
+        $page = null;
+        if ($audit !== null) {
+            $page = $this->siteAudits?->findPage($audit->id, $url);
+            // Search Console and the crawler may differ in the trailing slash.
+            $page ??= $this->siteAudits?->findPage($audit->id, str_ends_with($url, '/') ? rtrim($url, '/') : $url . '/');
+        }
+        $crawled = $page !== null && $page->isHtml();
+        // Articles by markup (Article structured data, og:type article) or by address (a blog or guide folder).
+        $article = $crawled && ($page->isArticle() || ContentRefreshRule::article($url));
+        $checks = $crawled ? CitationReadiness::checks($page->hasAuthor, $page->schemaTypes, $page->sourceLinks, $page->citation, $article) : [];
+
+        return ['url' => $url, 'clicks' => $clicks, 'crawled' => $crawled, 'article' => $article, 'checks' => $checks, 'score' => CitationReadiness::score($checks, $article)];
     }
 
     /**

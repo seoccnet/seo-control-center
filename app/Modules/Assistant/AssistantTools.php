@@ -38,7 +38,8 @@ final readonly class AssistantTools
     public const string START_AUDIT = 'site_audit_start';
     public const string FIX_PLAN = 'fix_plan_save';
     public const int MAX_RESULT = 16000;
-    private const array CONFIRMED = [self::SET_STATUS, self::START_AUDIT];
+    public const array CONFIRMED_MCP_WRITES = ['change_bundle_draft', 'content_brief_create', 'annotation_create', 'seo_task_save'];
+    private const array CONFIRMED = [self::SET_STATUS, self::START_AUDIT, ...self::CONFIRMED_MCP_WRITES];
     private const array STATUSES = [StoredOpportunity::DONE, StoredOpportunity::DISMISSED, StoredOpportunity::OPEN];
 
     public function __construct(

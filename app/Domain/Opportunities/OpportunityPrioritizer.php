@@ -21,11 +21,12 @@ final class OpportunityPrioritizer
     }
 
     /** @param list<StoredOpportunity> $rows
+     * @param array<string, array{measured: int, win_rate: float}> $playbookWinRates optional ResultsLedger win-rates keyed by OpportunityType value
      * @return list<StoredOpportunity> no type can consume more than three of ten places
      */
-    public function weekly(array $rows): array
+    public function weekly(array $rows, array $playbookWinRates = []): array
     {
-        usort($rows, self::compare(...));
+        usort($rows, static fn(StoredOpportunity $a, StoredOpportunity $b): int => [self::blocked($a), -self::weightedPriority($a, $playbookWinRates), $a->publicId] <=> [self::blocked($b), -self::weightedPriority($b, $playbookWinRates), $b->publicId]);
         $counts = [];
         $result = [];
         foreach ($rows as $row) {
@@ -39,6 +40,23 @@ final class OpportunityPrioritizer
             }
         }
         return $result;
+    }
+
+    /**
+     * Weights an opportunity's priority by its site-specific ResultsLedger playbook win-rate
+     * once at least 3 measured outcomes exist (factor 0.75x at 0% win-rate to 1.25x at 100%).
+     *
+     * @param array<string, array{measured: int, win_rate: float}> $playbookWinRates
+     */
+    public static function weightedPriority(StoredOpportunity $row, array $playbookWinRates): float
+    {
+        $stat = $playbookWinRates[$row->type->value] ?? null;
+        if ($stat === null || $stat['measured'] < 3) {
+            return $row->priority;
+        }
+        $rate = max(0.0, min(1.0, $stat['win_rate']));
+
+        return round($row->priority * (0.75 + 0.5 * $rate), 4);
     }
 
     public static function explanation(StoredOpportunity $row, ?StoredOpportunity $next): string

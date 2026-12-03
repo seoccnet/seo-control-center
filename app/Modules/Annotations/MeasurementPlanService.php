@@ -89,6 +89,69 @@ final readonly class MeasurementPlanService
     }
 
     /**
+     * Suggests 3–5 untreated control pages sharing the same URL prefix/section with
+     * pre-change impressions within ±30% of the target pages' average and no overlapping
+     * annotations in the comparison window (#34).
+     *
+     * @param list<string> $targetPages
+     * @return list<string>
+     */
+    public function suggestControlPages(Project $project, array $targetPages, string $changeDate, int $days = 28, int $limit = 5): array
+    {
+        if ($targetPages === []) {
+            return [];
+        }
+        $before = $this->before($changeDate, $days);
+        $window = new DateRange($before->fromString(), $this->after($changeDate, $days)->toString());
+        $annotatedUrls = [];
+        foreach ($this->annotations->context($project, $window, null) as $ann) {
+            if ($ann->url !== null && $ann->url !== '') {
+                $annotatedUrls[$ann->url] = true;
+            }
+        }
+        $targetSet = array_fill_keys($targetPages, true);
+        $prefixes = [];
+        foreach ($targetPages as $url) {
+            $path = (string) (parse_url($url, PHP_URL_PATH) ?? '/');
+            $segments = array_values(array_filter(explode('/', trim($path, '/')), static fn(string $s): bool => $s !== ''));
+            $prefixes[$segments !== [] ? '/' . $segments[0] . '/' : '/'] = true;
+        }
+        $topPages = $this->google->top($project->id, \SeoControlCenter\Domain\SearchConsole\PerformanceDimension::Page, $before, 250);
+        $targetImpressions = [];
+        foreach ($topPages as $row) {
+            if (isset($targetSet[$row->key])) {
+                $targetImpressions[] = $row->metrics->impressions;
+            }
+        }
+        $avgTarget = $targetImpressions !== [] ? array_sum($targetImpressions) / count($targetImpressions) : 0.0;
+        if ($avgTarget <= 0.0) {
+            return [];
+        }
+        $minImp = $avgTarget * 0.7;
+        $maxImp = $avgTarget * 1.3;
+        $candidates = [];
+        foreach ($topPages as $row) {
+            if (isset($targetSet[$row->key]) || isset($annotatedUrls[$row->key])) {
+                continue;
+            }
+            $imp = $row->metrics->impressions;
+            if ($imp < $minImp || $imp > $maxImp) {
+                continue;
+            }
+            $path = (string) (parse_url($row->key, PHP_URL_PATH) ?? '/');
+            $segments = array_values(array_filter(explode('/', trim($path, '/')), static fn(string $s): bool => $s !== ''));
+            $prefix = $segments !== [] ? '/' . $segments[0] . '/' : '/';
+            if (!isset($prefixes[$prefix])) {
+                continue;
+            }
+            $candidates[] = [abs($imp - $avgTarget), $row->key];
+        }
+        usort($candidates, static fn(array $a, array $b): int => $a[0] <=> $b[0]);
+
+        return array_column(array_slice($candidates, 0, max(1, $limit)), 1);
+    }
+
+    /**
      * Creates or updates the plan of one change. A changed metric, target,
      * control or period clears the frozen baseline: it no longer measures the plan.
      *

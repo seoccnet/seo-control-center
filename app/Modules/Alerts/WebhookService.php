@@ -106,16 +106,25 @@ final readonly class WebhookService
             $url = rtrim($this->appUrl, '/') . $alert->url;
             $plain = mb_substr(implode("\n", [$alert->title, ...$alert->lines, $url]), 0, 2900);
             $body = $hook->format === 'slack' ? ['text' => $plain, 'mrkdwn' => false, 'parse' => 'none', 'unfurl_links' => false, 'unfurl_media' => false, 'blocks' => [['type' => 'section', 'text' => ['type' => 'plain_text', 'text' => $plain]]]] : ['event' => 'scc.alert', 'id' => $alert->publicId, 'type' => $alert->type->value, 'title' => $alert->title, 'lines' => $alert->lines, 'url' => $url, 'created_at' => $alert->createdAt];
+            $payload = json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
             $headers = ['Content-Type' => 'application/json', 'X-SCC-Event-ID' => $alert->publicId];
             if ($hook->bearerToken() !== null) {
                 $headers['Authorization'] = 'Bearer ' . $hook->bearerToken();
+                if ($hook->format === 'json') {
+                    $headers['X-SCC-Signature'] = self::sign($payload, $hook->bearerToken());
+                }
             }
-            $response = $this->http->send('POST', $hook->destination(), $headers, json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), [$hook->host()], 4096);
+            $response = $this->http->send('POST', $hook->destination(), $headers, $payload, [$hook->host()], 4096);
             $success = $response->status >= 200 && $response->status < 300 && ($hook->format !== 'slack' || trim($response->body) === 'ok');
             $this->repository->finish($alertId, $success ? 'delivered' : 'failed', $response->status, $success ? 'Destination accepted the notification.' : 'Destination refused the notification; verify its configuration.');
         } catch (\Throwable) {
             // Do not log URLs, tokens, transport exception messages or response bodies.
             $this->repository->finish($alertId, 'failed', null, 'Delivery could not be confirmed. Not retried automatically to avoid duplicates.');
         }
+    }
+
+    public static function sign(string $payload, #[\SensitiveParameter] string $secret): string
+    {
+        return 'sha256=' . hash_hmac('sha256', $payload, $secret);
     }
 }

@@ -61,11 +61,17 @@ final readonly class McpServer
         return match ($message['method']) {
             'initialize' => self::result($id, [
                 'protocolVersion' => in_array($params['protocolVersion'] ?? null, self::PROTOCOL_VERSIONS, true) ? $params['protocolVersion'] : self::PROTOCOL_VERSIONS[0],
-                'capabilities' => ['tools' => ['listChanged' => false]],
+                'capabilities' => ['tools' => ['listChanged' => false], 'prompts' => ['listChanged' => false]],
                 'serverInfo' => ['name' => 'seo-control-center', 'title' => 'SEO Control Center', 'version' => $this->appVersion],
                 'instructions' => self::INSTRUCTIONS,
             ]),
             'ping' => self::result($id, (object) []),
+            'prompts/list' => self::result($id, ['prompts' => array_map(static fn(array $p): array => [
+                'name' => $p['name'],
+                'title' => $p['title'],
+                'description' => $p['description'],
+            ], self::prompts())]),
+            'prompts/get' => $this->getPrompt($id, $params),
             'tools/list' => self::result($id, ['tools' => array_map(static fn(McpTool $t): array => [
                 'name' => $t->name(),
                 'title' => $t->title(),
@@ -78,6 +84,50 @@ final readonly class McpServer
             'tools/call' => $this->call($id, $params, $context, $client),
             default => self::error($id, -32601, 'Method not found: ' . mb_substr($message['method'], 0, 60)),
         };
+    }
+
+    /**
+     * @return list<array{name: string, title: string, description: string, text: string}>
+     */
+    private static function prompts(): array
+    {
+        $list = [];
+        foreach (\SeoControlCenter\Modules\Assistant\AssistantPrompts::all() as $groupKey => $group) {
+            foreach ($group['prompts'] as $index => $prompt) {
+                $slug = strtolower((string) preg_replace('/[^a-z0-9]+/i', '-', trim($prompt['title'])));
+                $slug = trim($slug, '-') ?: (string) $index;
+                $list[] = [
+                    'name' => $groupKey . '/' . $slug,
+                    'title' => $prompt['title'],
+                    'description' => $group['label'] . ': ' . $prompt['title'],
+                    'text' => $prompt['text'],
+                ];
+            }
+        }
+
+        return $list;
+    }
+
+    /**
+     * @param array<array-key, mixed> $params
+     * @return array<string, mixed>
+     */
+    private function getPrompt(string|int $id, array $params): array
+    {
+        $name = is_string($params['name'] ?? null) ? $params['name'] : '';
+        foreach (self::prompts() as $prompt) {
+            if ($prompt['name'] === $name) {
+                return self::result($id, [
+                    'description' => $prompt['description'],
+                    'messages' => [[
+                        'role' => 'user',
+                        'content' => ['type' => 'text', 'text' => $prompt['text']],
+                    ]],
+                ]);
+            }
+        }
+
+        return self::error($id, -32602, 'Unknown prompt: ' . mb_substr($name, 0, 60));
     }
 
     /**

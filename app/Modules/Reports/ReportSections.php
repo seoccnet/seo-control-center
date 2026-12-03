@@ -8,7 +8,17 @@ use SeoControlCenter\Domain\Shared\ValidationException;
 
 final readonly class ReportSections
 {
-    public const array LABELS = ['search' => 'Search traffic, top pages and queries', 'rankings' => 'Keyword rankings', 'analytics' => 'GA4 conversions and revenue', 'audit' => 'Site audit health', 'opportunities' => 'Open opportunities'];
+    public const array LABELS = [
+        'search' => 'Search traffic, top pages and queries',
+        'rankings' => 'Keyword rankings',
+        'analytics' => 'GA4 conversions and revenue',
+        'audit' => 'Site audit health',
+        'opportunities' => 'Open opportunities',
+        'ai_visibility' => 'AI visibility and citations',
+        'backlinks' => 'Backlink profile and referring domains',
+        'local' => 'Local SEO and map rankings',
+        'impact' => 'Proven impact (Results Ledger & bundles)',
+    ];
     /** @param list<string> $enabled */
     public function __construct(public array $enabled = ['search', 'rankings', 'analytics', 'audit', 'opportunities']) {}
     public function has(string $section): bool

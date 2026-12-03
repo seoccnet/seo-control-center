@@ -20,6 +20,10 @@ enum AlertType: string
     case SiteDown = 'site_down';
     case Expiry = 'expiry';
     case CrawlFiles = 'crawl_files';
+    case AiCrawlerBlocked = 'ai_crawler_blocked';
+    case ReviewCritical = 'review_critical';
+    case BrokenBacklinkTarget = 'broken_backlink_target';
+    case MeasurementReady = 'measurement_ready';
 
     public function label(): string
     {
@@ -35,6 +39,10 @@ enum AlertType: string
             self::IndexingChange => 'Google indexing or canonical changed',
             self::PageChange => 'Important page SEO settings changed',
             self::SerpChange => 'Results pages of tracked keywords changed',
+            self::AiCrawlerBlocked => 'AI search crawler newly blocked',
+            self::ReviewCritical => 'Critical Google review awaiting reply',
+            self::BrokenBacklinkTarget => 'High-authority backlink target returned 404/410',
+            self::MeasurementReady => 'Measurement plan reached its review date',
         };
     }
 
@@ -52,6 +60,10 @@ enum AlertType: string
             self::IndexingChange => 'After two successful inspections report different indexing verdicts or Google-selected canonicals. This reports Google’s stored evidence, not a live test or confirmed SEO diagnosis.',
             self::PageChange => 'After two complete page checks detect a change in HTTP status, canonical or noindex. Review the before/after evidence; the exact edit time is unknown.',
             self::SerpChange => 'After a rank check, when an AI Overview appears for a keyword where you rank in the top 10, you leave the top 10, or a tracked competitor enters the top 10 above you. Compared with the previous check on the same device.',
+            self::AiCrawlerBlocked => 'When an AI search crawler such as OAI-SearchBot, PerplexityBot or Claude-SearchBot becomes blocked in robots.txt or receives HTTP 403/429 in server logs.',
+            self::ReviewCritical => 'When an imported Google Business Profile review rated 2 stars or lower has no owner reply yet.',
+            self::BrokenBacklinkTarget => 'When a target page linked by strong external domains begins returning HTTP 404, 410 or 5xx.',
+            self::MeasurementReady => 'When a deployed change’s measurement plan finishes its comparison window and is ready to review.',
         };
     }
 }

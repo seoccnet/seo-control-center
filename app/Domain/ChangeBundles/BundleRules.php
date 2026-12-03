@@ -18,9 +18,9 @@ namespace SeoControlCenter\Domain\ChangeBundles;
  */
 final class BundleRules
 {
-    public const array FIELDS = ['title' => 'Title', 'description' => 'Meta description', 'h1' => 'Main heading (H1)', 'canonical' => 'Canonical', 'noindex' => 'Noindex (yes or no)', 'content' => 'Body text', 'redirect' => 'Redirect', 'other' => 'Other'];
+    public const array FIELDS = ['title' => 'Title', 'description' => 'Meta description', 'h1' => 'Main heading (H1)', 'canonical' => 'Canonical', 'noindex' => 'Noindex (yes or no)', 'content' => 'Body text', 'redirect' => 'Redirect', 'schema' => 'Structured data (@type)', 'internal_links' => 'Internal link target', 'other' => 'Other'];
     /** Edits SEOcc can read back from the live page; the rest are checked by a person. */
-    public const array CHECKABLE = ['title', 'description', 'h1', 'canonical', 'noindex'];
+    public const array CHECKABLE = ['title', 'description', 'h1', 'canonical', 'noindex', 'redirect', 'schema', 'internal_links'];
     public const array STATUSES = ['draft' => 'Draft', 'approved' => 'Approved', 'deployed' => 'Deployed', 'partially_deployed' => 'Partly deployed', 'verified' => 'Verified', 'rolled_back' => 'Rolled back'];
     public const array CHECK_STATUSES = ['matched' => 'Live', 'mismatch' => 'Not live', 'manual' => 'Check by hand', 'not_applied' => 'Not applied'];
     /** Page facts the guard compares; a change to any of them means the page is no longer the one approved. */
@@ -145,6 +145,9 @@ final class BundleRules
                 'h1' => [in_array(self::squash($after), array_map(self::squash(...), explode("\n", (string) ($live['h1s'] ?? ''))), true) ? 'matched' : 'mismatch', self::text($live['h1s'] ?? null)],
                 'canonical' => [self::sameUrl($live['canonical'] ?? null, $after, (string) ($live['url'] ?? '')) ? 'matched' : 'mismatch', self::text($live['canonical'] ?? null)],
                 'noindex' => [is_bool($live['noindex'] ?? null) && $live['noindex'] === in_array(strtolower($after), ['yes', 'true', '1', 'noindex'], true) ? 'matched' : 'mismatch', is_bool($live['noindex'] ?? null) ? ($live['noindex'] ? 'yes' : 'no') : null],
+                'redirect' => [in_array($live['status'] ?? null, [301, 302, 307, 308], true) && self::sameUrl($live['location'] ?? ($live['final_url'] ?? null), $after, (string) ($live['url'] ?? '')) ? 'matched' : 'mismatch', self::text($live['location'] ?? ($live['final_url'] ?? null))],
+                'schema' => [in_array(strtolower($after), array_map(static fn(string $t): string => strtolower(trim($t)), preg_split('/[\r\n,]+/', (string) ($live['schema_types'] ?? '')) ?: []), true) ? 'matched' : 'mismatch', self::text($live['schema_types'] ?? null)],
+                'internal_links' => [array_any(preg_split('/\R/u', (string) ($live['internal_links'] ?? '')) ?: [], static fn(string $href): bool => trim($href) !== '' && self::sameUrl($href, $after, (string) ($live['url'] ?? ''))) ? 'matched' : 'mismatch', self::text($live['internal_links'] ?? null)],
                 'content' => ['manual', $baseline !== null && ($baseline['text'] ?? null) !== ($live['text'] ?? null) ? 'the body text changed since the baseline' : 'the body text is unchanged since the baseline'],
                 default => ['manual', null],
             };

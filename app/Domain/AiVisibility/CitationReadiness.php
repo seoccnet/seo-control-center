@@ -90,4 +90,25 @@ final class CitationReadiness
             'unknown' => count($applicable) - count(array_filter($applicable, static fn(array $c): bool => $c['passed'] !== null)),
         ];
     }
+
+    /**
+     * Detects snippet or AI-citation blocking directives in meta robots or X-Robots-Tag headers.
+     *
+     * @return list<string>
+     */
+    public static function snippetBlockingDirectives(?string $robotsMeta, ?string $xRobotsTag): array
+    {
+        $raw = strtolower(trim(($robotsMeta ?? '') . ',' . ($xRobotsTag ?? '')));
+        if ($raw === ',') {
+            return [];
+        }
+        $found = [];
+        foreach (['nosnippet', 'max-snippet:0', 'noai', 'noimageai'] as $directive) {
+            if (preg_match('/(?:^|[\s,:;])' . preg_quote($directive, '/') . '(?:$|[\s,;])/', $raw) === 1) {
+                $found[] = $directive;
+            }
+        }
+
+        return $found;
+    }
 }

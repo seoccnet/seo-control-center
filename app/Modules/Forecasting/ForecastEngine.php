@@ -177,6 +177,16 @@ final class ForecastEngine
                 }
             }
         }
+        $annualScale = 1.0;
+        if ($method === 'annual') {
+            $priorEnd = (new \DateTimeImmutable($last))->modify('-1 year')->format('Y-m-d');
+            $priorStart = self::date($priorEnd, -27);
+            $priorWindow = array_filter($values, static fn(string $d): bool => $d >= $priorStart && $d <= $priorEnd, ARRAY_FILTER_USE_KEY);
+            $priorMean = $priorWindow !== [] ? array_sum($priorWindow) / count($priorWindow) : 0.0;
+            if ($priorMean > 0.0) {
+                $annualScale = max(0.25, min(4.0, $mean / $priorMean));
+            }
+        }
         for ($step = 1; $step <= $horizon; $step++) {
             $date = self::date($origin, $step);
             $prior = (new \DateTimeImmutable($date))->modify('-1 year')->format('Y-m-d');
@@ -187,7 +197,7 @@ final class ForecastEngine
             $points[$date] = max(0.0, match ($method) {
                 'linear' => $mean - $slope * $xMean + $slope * self::days($last, $date),
                 'weekday' => array_sum($groups[$weekday]) / count($groups[$weekday]),
-                'annual' => $values[$prior],
+                'annual' => $values[$prior] * $annualScale,
                 'calendar' => isset($eventDates[$date]) ? array_sum($eventValues[$eventDates[$date]]) / count($eventValues[$eventDates[$date]]) : array_sum($groups[$weekday]) / count($groups[$weekday]),
                 default => $mean,
             });

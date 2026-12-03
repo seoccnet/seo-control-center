@@ -70,11 +70,61 @@ final class Policy
     /** @return array{host: string, key: string, keyLocation: string, urlList: list<string>} */
     public static function payload(string $url, string $home, string $key): array
     {
+        return self::batchPayload([$url], $home, $key);
+    }
+
+    /**
+     * Builds a batched IndexNow payload (deduplicated, validated, up to 10,000 URLs).
+     *
+     * @param list<string> $urls
+     * @return array{host: string, key: string, keyLocation: string, urlList: list<string>}
+     */
+    public static function batchPayload(array $urls, string $home, string $key): array
+    {
         $host = self::host($home);
-        if ($host === null || self::key($key) === '' || !self::url($url, $home)) {
+        if ($host === null || self::key($key) === '') {
             throw new \InvalidArgumentException('Invalid IndexNow submission.');
         }
-        return ['host' => $host, 'key' => $key, 'keyLocation' => 'https://' . $host . self::keyPath($key, self::basePath($home)), 'urlList' => [$url]];
+        $valid = [];
+        foreach ($urls as $url) {
+            if (self::url($url, $home)) {
+                $valid[$url] = true;
+                if (count($valid) >= 10000) {
+                    break;
+                }
+            }
+        }
+        if ($valid === []) {
+            throw new \InvalidArgumentException('Invalid IndexNow submission.');
+        }
+
+        return ['host' => $host, 'key' => $key, 'keyLocation' => 'https://' . $host . self::keyPath($key, self::basePath($home)), 'urlList' => array_keys($valid)];
+    }
+
+    /**
+     * Returns true when Yoast SEO, Rank Math, or SEOPress marks a post as noindex.
+     *
+     * @param array<string, mixed> $meta
+     */
+    public static function isNoindexMeta(array $meta): bool
+    {
+        if (($meta['_yoast_wpseo_meta-robots-noindex'] ?? null) === '1' || ($meta['_yoast_wpseo_meta-robots-noindex'] ?? null) === 1) {
+            return true;
+        }
+        $rankMath = $meta['rank_math_robots'] ?? null;
+        if (is_array($rankMath) && in_array('noindex', $rankMath, true)) {
+            return true;
+        }
+        if (is_string($rankMath) && str_contains(strtolower($rankMath), 'noindex')) {
+            return true;
+        }
+
+        return ($meta['_seopress_robots_index'] ?? null) === 'yes';
+    }
+
+    public static function signWebhook(string $payload, string $secret): string
+    {
+        return 'sha256=' . hash_hmac('sha256', $payload, $secret);
     }
 
     public static function retryDelay(int $status, int $attempt): ?int

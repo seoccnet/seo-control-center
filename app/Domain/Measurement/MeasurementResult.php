@@ -11,7 +11,7 @@ namespace SeoControlCenter\Domain\Measurement;
  * short of evidence. "Controlled" needs control pages measured over the same
  * periods; without them a change is an association, never a cause.
  *
- * @phpstan-type Metrics array{clicks: ?int, impressions: ?int, ctr: ?float, position: ?float, sessions: ?int, conversions: ?float}
+ * @phpstan-type Metrics array{clicks: ?int, impressions: ?int, ctr: ?float, position: ?float, sessions: ?int, conversions: ?float, revenue?: ?float, aio_citations?: ?int}
  * @phpstan-type Snapshot array{from: string, to: string, expected_days: int, google_days: int, google_complete: bool, analytics_days: int, analytics_complete: bool, missing: list<string>, metrics: Metrics}
  * @phpstan-type Gate array{key: string, label: string, passed: bool, detail: string}
  * @phpstan-type Side array{before: float, after: float, change: float}
@@ -19,8 +19,8 @@ namespace SeoControlCenter\Domain\Measurement;
  */
 final class MeasurementResult
 {
-    public const array METRICS = ['clicks' => 'Clicks', 'impressions' => 'Impressions', 'ctr' => 'CTR', 'position' => 'Average position', 'sessions' => 'Organic sessions (GA4)', 'conversions' => 'Key events (GA4)'];
-    public const array ANALYTICS = ['sessions', 'conversions'];
+    public const array METRICS = ['clicks' => 'Clicks', 'impressions' => 'Impressions', 'ctr' => 'CTR', 'position' => 'Average position', 'sessions' => 'Organic sessions (GA4)', 'conversions' => 'Key events (GA4)', 'revenue' => 'Purchase revenue (GA4)', 'aio_citations' => 'AI Overview citations'];
+    public const array ANALYTICS = ['sessions', 'conversions', 'revenue'];
     public const array STATUSES = ['planned' => 'Planned', 'pending' => 'Pending', 'insufficient_evidence' => 'Insufficient evidence', 'improved' => 'Improved', 'declined' => 'Declined', 'no_clear_change' => 'No clear change', 'reached' => 'Goal reached', 'not_reached' => 'Goal not reached'];
     /** A relative change smaller than this (or half a position) is not read as a change. */
     public const float THRESHOLD = 5.0;

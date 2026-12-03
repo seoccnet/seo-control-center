@@ -121,7 +121,7 @@ final class AnthropicModelTest extends TestCase
     public function testContextDropsWholeOldTurnsWithoutOrphanedToolResults(): void
     {
         $messages = [];
-        for ($i = 1; $i <= 5; $i++) {
+        for ($i = 1; $i <= 8; $i++) {
             $messages[] = ['role' => 'user', 'content' => [['type' => 'text', 'text' => 'Question ' . $i]]];
             $messages[] = ['role' => 'assistant', 'content' => [['type' => 'tool_use', 'id' => 'call_' . $i, 'name' => 'projects_list', 'input' => []]]];
             $messages[] = ['role' => 'user', 'content' => [['type' => 'tool_result', 'tool_use_id' => 'call_' . $i, 'content' => '{}']]];
@@ -129,7 +129,7 @@ final class AnthropicModelTest extends TestCase
         }
         $model = AssistantService::forModel($messages);
         self::assertSame('Question 3', $model[0]['content'][0]['text']);
-        self::assertSame(['call_3', 'call_4', 'call_5'], array_column(array_merge(...array_column($model, 'content')), 'tool_use_id'));
+        self::assertSame(['call_3', 'call_4', 'call_5', 'call_6', 'call_7', 'call_8'], array_column(array_merge(...array_column($model, 'content')), 'tool_use_id'));
         $mixed = AssistantService::forModel([['role' => 'user', 'content' => [['type' => 'tool_result', 'tool_use_id' => 'old', 'content' => 'Declined'], ['type' => 'text', 'text' => 'New question']]]]);
         self::assertSame([['type' => 'text', 'text' => 'New question']], $mixed[0]['content']);
     }

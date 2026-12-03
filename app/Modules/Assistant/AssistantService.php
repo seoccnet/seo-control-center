@@ -421,7 +421,7 @@ final readonly class AssistantService
                 $starts[] = $i;
             }
         }
-        while (count($starts) > 1 && (count($starts) > 3 || strlen((string) json_encode($messages)) > self::MAX_CONTEXT_BYTES)) {
+        while (count($starts) > 1 && (count($starts) > 6 || strlen((string) json_encode($messages)) > self::MAX_CONTEXT_BYTES)) {
             $cut = $starts[1];
             $messages = array_slice($messages, $cut);
             $starts = array_map(static fn(int $i): int => $i - $cut, array_slice($starts, 1));

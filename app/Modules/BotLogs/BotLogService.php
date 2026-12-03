@@ -68,6 +68,47 @@ final readonly class BotLogService
         return $this->logs->find($project->id, $publicId) ?? throw new NotFoundHttpException();
     }
 
+    /**
+     * Quantifies Crawl-Budget Waste by joining bot log path hits against SiteAudit page signals (#36).
+     *
+     * @param list<array{path: string, status: int, hits: int}> $botPaths
+     * @param array<string, array{noindex: bool, canonical_elsewhere: bool}> $auditPagesByPath
+     * @return array{total_hits: int, wasted_hits: int, waste_percent: float, buckets: array{indexable_200: int, redirects: int, errors: int, noindex: int, canonical_elsewhere: int, parameter_urls: int}}
+     */
+    public static function crawlBudgetWaste(array $botPaths, array $auditPagesByPath): array
+    {
+        $buckets = ['indexable_200' => 0, 'redirects' => 0, 'errors' => 0, 'noindex' => 0, 'canonical_elsewhere' => 0, 'parameter_urls' => 0];
+        $total = 0;
+        foreach ($botPaths as $row) {
+            $hits = max(0, $row['hits']);
+            $total += $hits;
+            $status = $row['status'];
+            $path = $row['path'];
+            $audit = $auditPagesByPath[$path] ?? null;
+            if ($status >= 400) {
+                $buckets['errors'] += $hits;
+            } elseif ($status >= 300) {
+                $buckets['redirects'] += $hits;
+            } elseif ($audit !== null && $audit['noindex']) {
+                $buckets['noindex'] += $hits;
+            } elseif ($audit !== null && $audit['canonical_elsewhere']) {
+                $buckets['canonical_elsewhere'] += $hits;
+            } elseif (str_contains($path, '?')) {
+                $buckets['parameter_urls'] += $hits;
+            } else {
+                $buckets['indexable_200'] += $hits;
+            }
+        }
+        $wasted = $total - $buckets['indexable_200'];
+
+        return [
+            'total_hits' => $total,
+            'wasted_hits' => $wasted,
+            'waste_percent' => $total > 0 ? round(($wasted / $total) * 100, 1) : 0.0,
+            'buckets' => $buckets,
+        ];
+    }
+
     public function canEdit(User $user, Project $project): bool
     {
         return $this->auth->can($user->subject(), Permission::ProjectsEdit, $project->workspaceId, $project->id);
