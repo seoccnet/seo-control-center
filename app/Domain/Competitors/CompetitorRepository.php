@@ -75,4 +75,14 @@ interface CompetitorRepository
      * @return list<CompetitorCandidate>
      */
     public function candidates(int $projectId, SerpDevice $device, string $date, string $ownDomain, int $limit): array;
+
+    /**
+     * Drops per-keyword competitor positions older than $before (#41), in bounded
+     * batches while $continue() allows. The daily visibility aggregate
+     * (competitor_daily) is not touched: that is the long-term history.
+     *
+     * @param \Closure(): bool $continue
+     * @return int rows deleted
+     */
+    public function pruneRankings(int $projectId, string $before, \Closure $continue): int;
 }

@@ -9,7 +9,6 @@ if (dialog instanceof HTMLDialogElement) {
     const input = dialog.querySelector('[data-quick-jump-input]');
     const list = dialog.querySelector('[data-quick-jump-list]');
     const triggers = document.querySelectorAll('[data-quick-jump-open]');
-    const closeBtn = dialog.querySelector('[data-quick-jump-close]');
 
     /** @type {Array<{label: string, group: string, href: string}>} */
     let entries = [];
@@ -46,7 +45,7 @@ if (dialog instanceof HTMLDialogElement) {
 
     const render = () => {
         if (!list) return;
-        list.innerHTML = '';
+        list.replaceChildren();
         if (filtered.length === 0) {
             const empty = document.createElement('li');
             empty.className = 'quick-jump-empty';
@@ -112,12 +111,13 @@ if (dialog instanceof HTMLDialogElement) {
     };
 
     triggers.forEach((btn) => btn.addEventListener('click', open));
-    closeBtn?.addEventListener('click', () => dialog.close());
-    dialog.addEventListener('click', (event) => {
-        if (event.target === dialog) {
-            dialog.close();
-        }
-    });
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+        dialog.addEventListener('click', (event) => {
+            if (event.target === dialog) {
+                dialog.close();
+            }
+        });
+    }
 
     if (input instanceof HTMLInputElement) {
         input.addEventListener('input', () => filter(input.value));

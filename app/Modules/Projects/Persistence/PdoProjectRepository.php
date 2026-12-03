@@ -96,6 +96,14 @@ final readonly class PdoProjectRepository implements ProjectRepository
         return (int) $this->db->fetchValue('SELECT COUNT(*) FROM projects WHERE deleted_at IS NULL');
     }
 
+    public function allActive(): array
+    {
+        return array_map(
+            static fn(array $row): array => ['id' => (int) $row['id'], 'workspaceId' => (int) $row['workspace_id']],
+            $this->db->fetchAll('SELECT id, workspace_id FROM projects WHERE deleted_at IS NULL ORDER BY id LIMIT 10000'),
+        );
+    }
+
     /**
      * @param array<string, mixed> $row
      */

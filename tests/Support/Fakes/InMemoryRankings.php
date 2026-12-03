@@ -378,6 +378,37 @@ final class InMemoryRankings implements RankingRepository, RankCheckScheduler
         );
     }
 
+    public function stripSerpPayloads(int $projectId, string $before, \Closure $continue): int
+    {
+        // The fake keeps snapshots as value objects, so the payload is cleared on
+        // the row itself, exactly as the update statement would (#41).
+        $cleared = 0;
+        foreach ($this->snapshots as $i => $snapshot) {
+            if (!$continue()) {
+                break;
+            }
+            if ($snapshot->projectId === $projectId && $snapshot->checkedOn < $before && ($snapshot->top !== [] || $snapshot->questions !== [])) {
+                $this->snapshots[$i] = new \SeoControlCenter\Domain\Rankings\RankSnapshot(
+                    $snapshot->projectKeywordId,
+                    $snapshot->projectId,
+                    $snapshot->device,
+                    $snapshot->checkedOn,
+                    $snapshot->position,
+                    $snapshot->absolutePosition,
+                    $snapshot->url,
+                    $snapshot->features,
+                    [],
+                    $snapshot->snippetDomain,
+                    [],
+                    $snapshot->shownTitle,
+                );
+                ++$cleared;
+            }
+        }
+
+        return $cleared;
+    }
+
     public function requestCheck(int $projectId, int $workspaceId, string $date): void
     {
         $this->requests[] = ['project_id' => $projectId, 'workspace_id' => $workspaceId, 'date' => $date];

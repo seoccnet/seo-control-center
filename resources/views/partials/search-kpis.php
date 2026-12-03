@@ -38,18 +38,18 @@ $delta = static function (float $now, float $before, bool $asPoints = false, boo
     return sprintf('<span class="delta %s">%s %s</span>', $good ? 'delta-good' : 'delta-bad', $diff > 0 ? '▲' : '▼', $view->e($text));
 };
 $tiles = [
-    ['Clicks', $num($totals->clicks), $hasPrevious ? $delta($totals->clicks, $previous->clicks) : ''],
-    ['Impressions', $num($totals->impressions), $hasPrevious ? $delta($totals->impressions, $previous->impressions) : ''],
-    ['Average CTR', $pct($totals->ctr()), $hasPrevious ? $delta($totals->ctr(), $previous->ctr(), asPoints: true) : ''],
-    ['Average position', number_format($totals->position, 1), $hasPrevious && $previous->impressions > 0 ? $delta($totals->position, $previous->position, lowerIsBetter: true) : ''],
+    ['clicks', 'Clicks', $num($totals->clicks), $hasPrevious ? $delta($totals->clicks, $previous->clicks) : ''],
+    ['impressions', 'Impressions', $num($totals->impressions), $hasPrevious ? $delta($totals->impressions, $previous->impressions) : ''],
+    ['ctr', 'Average CTR', $pct($totals->ctr()), $hasPrevious ? $delta($totals->ctr(), $previous->ctr(), asPoints: true) : ''],
+    ['position', 'Average position', number_format($totals->position, 1), $hasPrevious && $previous->impressions > 0 ? $delta($totals->position, $previous->position, lowerIsBetter: true) : ''],
 ];
 if (($showPosition ?? true) === false) {
     array_pop($tiles);
 }
 ?>
 <div class="stat-grid">
-    <?php foreach ($tiles as [$label, $value, $change]): ?>
-        <section class="stat">
+    <?php foreach ($tiles as [$metric, $label, $value, $change]): ?>
+        <section class="stat" data-metric="<?= $view->e($metric) ?>">
             <h2 class="stat-label"><?= $view->e($label) ?></h2>
             <p class="stat-value"><?= $view->e($value) ?></p>
             <?php if (isset($notes[$label])): ?><p class="stat-note"><?= $view->e($notes[$label]) ?></p><?php endif; ?>

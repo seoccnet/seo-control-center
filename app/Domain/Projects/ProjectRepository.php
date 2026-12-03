@@ -34,4 +34,12 @@ interface ProjectRepository
      * Active projects across the whole installation.
      */
     public function countAll(): int;
+
+    /**
+     * Every project of every workspace that is not deleted, for site-wide
+     * maintenance that must not depend on who is looking (#40).
+     *
+     * @return list<array{id: int, workspaceId: int}>
+     */
+    public function allActive(): array;
 }

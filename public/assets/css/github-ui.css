@@ -866,3 +866,88 @@ main.content :is(.kpi, .stat, .summary-tile, .insight-metric, .mono) { font-vari
     font-size: .72rem; color: var(--muted); white-space: nowrap;
 }
 .quick-jump-empty { padding: 1rem; text-align: center; color: var(--muted); font-size: .875rem; }
+
+/* ---- Dark & Light Mode Audit: Contrast, Theme Sync & Unslop Polish (#54) ------------- */
+/* 1. Critical Light Mode fix: override app.css :root[data-theme="light"] .assistant-launcher { color: #fff; } */
+:root[data-theme="light"] .topbar-user .assistant-launcher { color: var(--link); }
+:root[data-theme="light"] .topbar-user .assistant.is-open .assistant-launcher { color: #ffffff; }
+
+/* 2. Theme toggle icon swap: show Sun in dark mode (to switch to light), Moon in light mode (to switch to dark). */
+.theme-toggle .theme-icon-light { display: none; }
+:root[data-theme="light"] .theme-toggle .theme-icon-dark { display: none; }
+:root[data-theme="light"] .theme-toggle .theme-icon-light { display: inline-flex; }
+.theme-toggle :is(.theme-icon-dark, .theme-icon-light) { display: inline-flex; align-items: center; justify-content: center; }
+
+/* 3. Light Mode WCAG AA (>= 4.5:1) contrast on opportunity badges and disabled pagination. */
+:root[data-theme="light"] .opportunities-workspace .opportunity-type-badge {
+    color: color-mix(in srgb, var(--finding-color) 78%, #000000);
+    background: color-mix(in srgb, var(--finding-color) 8%, var(--surface));
+    border-color: color-mix(in srgb, var(--finding-color) 32%, var(--border));
+}
+:root[data-theme="light"] .opportunities-workspace :is(.opportunity-verdict, .opportunity-zero-click) {
+    color: color-mix(in srgb, var(--verdict-color) 78%, #000000);
+    background: color-mix(in srgb, var(--verdict-color) 8%, var(--surface));
+    border-color: color-mix(in srgb, var(--verdict-color) 30%, var(--border));
+}
+:root[data-theme="light"] .data-table-page:disabled { opacity: .82; color: var(--muted); }
+
+/* 4. Stronger active states in Dark & Light modes (sidebar, segmented controls, insight tabs, chart bands). */
+:root { --side-active: rgba(110, 118, 129, 0.28); }
+.segmented a[aria-current],
+.segmented button[aria-current],
+.segmented button[aria-pressed="true"] {
+    background: var(--accent-soft);
+    color: var(--text);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--border));
+    font-weight: 600;
+}
+:root[data-theme="light"] :is(.performance-outline, .insight-segments, .research-shortcuts) :is(a, button)[aria-current],
+:root[data-theme="light"] .insight-segments [aria-selected="true"] {
+    background: var(--accent-soft);
+    color: #0550ae;
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+    font-weight: 600;
+}
+.forecast-zone { opacity: .42; }
+.forecast-band { opacity: .22; }
+
+/* 5. Modern Web Guidance: native CSS textarea auto-sizing for the Ask AI composer. */
+.assistant-form textarea { field-sizing: content; resize: vertical; }
+
+/* 6. Unslop semantics: severity-accurate Site Audit bars & metric-aligned KPI icon colors. */
+.insight-bars .insight-bar-error progress { accent-color: var(--danger); }
+.insight-bars .insight-bar-error progress::-webkit-progress-value { background: var(--danger); }
+.insight-bars .insight-bar-error progress::-moz-progress-bar { background: var(--danger); }
+.insight-bars .insight-bar-warning progress { accent-color: var(--warning); }
+.insight-bars .insight-bar-warning progress::-webkit-progress-value { background: var(--warning); }
+.insight-bars .insight-bar-warning progress::-moz-progress-bar { background: var(--warning); }
+.insight-bars .insight-bar-notice progress { accent-color: var(--accent); }
+.insight-bars .insight-bar-notice progress::-webkit-progress-value { background: var(--accent); }
+.insight-bars .insight-bar-notice progress::-moz-progress-bar { background: var(--accent); }
+main.content .stat[data-metric="clicks"] { --tile-tone: var(--tone-blue); }
+main.content .stat[data-metric="impressions"] { --tile-tone: var(--tone-violet); }
+main.content .stat[data-metric="ctr"] { --tile-tone: var(--tone-green); }
+main.content .stat[data-metric="position"] { --tile-tone: var(--tone-amber); }
+main.content .kpi[data-tone="good"] { --tile-tone: var(--tone-green); }
+main.content .kpi[data-tone="info"] { --tile-tone: var(--tone-blue); }
+main.content .kpi[data-tone="danger"] { --tile-tone: var(--tone-coral); }
+main.content .kpi[data-tone="warning"] { --tile-tone: var(--tone-amber); }
+main.content .kpi[data-tone="muted"] { --tile-tone: var(--tone-slate); }
+
+/* 7. Unslop polish: WordPress companion notice legibility, compact Analytics date toolbar & Opportunity card density. */
+.header-notice-text { gap: .15rem .5rem; }
+.header-notice-text .muted { color: var(--text); opacity: .78; }
+.analytics-workspace .analytics-period { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .75rem 1.25rem; }
+.analytics-workspace .analytics-period .section-header { margin: 0; gap: .25rem .75rem; align-items: center; }
+.analytics-workspace .analytics-period .range-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .625rem; }
+.analytics-workspace .analytics-period .range-form .form-grid { display: flex; flex-wrap: wrap; gap: .625rem; flex: 0 1 auto; }
+.analytics-workspace .analytics-period .range-form .field { margin: 0; min-width: 10.5rem; }
+.analytics-workspace .analytics-period .range-form button { min-height: var(--control-h); }
+.opportunities-workspace .insight-opportunity { padding: 1rem 1.125rem; gap: .625rem; }
+.opportunities-workspace .insight-opportunity .opportunity-header { gap: .75rem 1rem; }
+.opportunities-workspace .insight-opportunity .opportunity-header h2 { font-size: 1rem; margin-top: .35rem; }
+.opportunities-workspace .opportunity-scores { padding: .45rem .7rem; min-width: 5.5rem; }
+.opportunities-workspace .opportunity-scores > strong { font-size: 1.35rem; }
+.opportunities-workspace .insight-score-grid > div { padding: .6rem .75rem; }
+.opportunities-workspace .insight-evidence { padding: .35rem .75rem; }
+.opportunities-workspace .insight-evidence summary { min-height: 32px; }

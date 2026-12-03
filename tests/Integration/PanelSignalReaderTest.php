@@ -32,7 +32,10 @@ final class PanelSignalReaderTest extends FullStackTestCase
         $auditPage = (int) $this->db->fetchValue('SELECT id FROM site_audit_pages WHERE audit_id = ?', [$audit->id]);
         $this->db->execute("INSERT INTO site_audit_issues (audit_id, page_id, type, severity) VALUES (?, ?, 'thin_content', 'warning'), (?, ?, 'thin_content', 'warning')", [$audit->id, $auditPage, $audit->id, $auditPage]);
         $this->app->make(\SeoControlCenter\Domain\SearchConsole\SearchPerformanceStore::class)->replaceDay($project, '2026-10-06', ['query' => [], 'page' => [new \SeoControlCenter\Domain\SearchConsole\DimensionRow('https://acme.test/a', new \SeoControlCenter\Domain\SearchConsole\Metrics(30, 100, 8))], 'device' => [], 'country' => []]);
-        $this->db->execute("INSERT INTO ga4_landing_pages (project_id, date, url_hash, url, sessions, conversions, revenue) VALUES (?, '2026-10-06', UNHEX(SHA2('/a', 256)), '/a', 30, 3, 45)", [$project]);
+        // Landing pages are normalised onto the pages dictionary (#43).
+        $this->db->execute("INSERT INTO pages (project_id, url_hash, url, first_seen_at) VALUES (?, UNHEX(SHA2('/a', 256)), '/a', '2026-10-06 00:00:00')", [$project]);
+        $landingPage = (int) $this->db->fetchValue('SELECT id FROM pages WHERE project_id = ?', [$project]);
+        $this->db->execute("INSERT INTO ga4_landing_pages (project_id, date, page_id, sessions, conversions, revenue) VALUES (?, '2026-10-06', ?, 30, 3, 45)", [$project, $landingPage]);
         $snapshot = $reader->snapshot($project, $workspace, $range, '2026-10-08');
         self::assertSame('available', $snapshot->coverage['internal_links']['status']);
         self::assertSame(1, $snapshot->issueTraffic['thin_content']['pages'], 'Duplicate issues on a page cannot duplicate exposure.');

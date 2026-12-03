@@ -164,6 +164,26 @@ final class InMemoryCompetitors implements CompetitorRepository
         return $result;
     }
 
+    public function pruneRankings(int $projectId, string $before, \Closure $continue): int
+    {
+        // Stored as "competitor:keyword:device:date" => position, so the project
+        // comes from the keyword ids and the date from the key (#41).
+        $keywordIds = array_map(static fn(array $row): int => (int) $row['id'], $this->keywords->keywords[$projectId] ?? []);
+        $deleted = 0;
+        foreach (array_keys($this->positions) as $key) {
+            if (!$continue()) {
+                break;
+            }
+            $parts = array_pad(explode(':', (string) $key), 4, '');
+            if (in_array((int) $parts[1], $keywordIds, true) && $parts[3] < $before) {
+                unset($this->positions[$key]);
+                ++$deleted;
+            }
+        }
+
+        return $deleted;
+    }
+
     public function candidates(int $projectId, SerpDevice $device, string $date, string $ownDomain, int $limit): array
     {
         $stats = [];

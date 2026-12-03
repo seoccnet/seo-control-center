@@ -79,25 +79,37 @@ document.addEventListener('click', (event) => {
 
 const root = document.documentElement;
 const toggle = document.querySelector('[data-theme-toggle]');
+const colorSchemeMeta = document.querySelector('meta[name="color-scheme"]');
+const themeColorMeta = document.querySelector('meta[name="theme-color"]');
 
 const current = () => (root.dataset.theme === 'light' ? 'light' : 'dark');
-const label = () => {
+const syncTheme = (theme) => {
+    const resolved = theme === 'light' ? 'light' : 'dark';
+    root.dataset.theme = resolved;
+    if (colorSchemeMeta) colorSchemeMeta.content = resolved;
+    if (themeColorMeta) themeColorMeta.content = resolved === 'light' ? '#f6f8fa' : '#010409';
     if (toggle) {
-        toggle.setAttribute('aria-pressed', current() === 'light' ? 'true' : 'false');
+        const isLight = resolved === 'light';
+        toggle.setAttribute('aria-pressed', isLight ? 'true' : 'false');
+        toggle.setAttribute('title', isLight ? 'Switch to dark mode' : 'Switch to light mode');
     }
 };
 
 if (toggle) {
-    label();
+    syncTheme(current());
     toggle.addEventListener('click', () => {
         const next = current() === 'light' ? 'dark' : 'light';
-        root.dataset.theme = next;
+        syncTheme(next);
         try {
             localStorage.setItem('scc-theme', next);
         } catch {
             // Private mode or storage disabled: the choice lasts for this page only.
         }
-        label();
+    });
+    window.addEventListener('storage', (event) => {
+        if (event.key === 'scc-theme' && (event.newValue === 'light' || event.newValue === 'dark')) {
+            syncTheme(event.newValue);
+        }
     });
 }
 

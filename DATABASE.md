@@ -181,6 +181,7 @@ Metrics are `clicks`, `impressions` (INT UNSIGNED) and `position` (DECIMAL(8,2),
 - **Validity:** `search_console_rollup_months` marks the months whose rollup matches the daily rows. `replaceDay()` removes the mark of its month in the same transaction.
 - **Rebuilding:** at the end of each import run, the importer rebuilds the months whose days are all imported (`refreshRollups()`), newest first, while the run has time left.
 - **Reading:** the top-query/top-page reader takes whole months inside the range from the rollup when they are marked, and everything else (edge months, months not yet rebuilt) from the daily rows. Daily rows are read in primary-key order (`FORCE INDEX (PRIMARY)`), because the secondary history index does not contain the metrics.
+- **Retention** (#40): the daily importer keeps everything; a separate daily job (`PruneSearchConsoleDetailJob`, 04:47) deletes detail that the rollups already cover. `SEARCH_CONSOLE_DAILY_DETAIL_DAYS` (default 400) is the age after which a **rolled-up** month's daily `search_console_queries`/`search_console_pages` rows may go — a month without a rollup keeps its detail however old it is, because it would otherwise lose the data entirely. `SEARCH_CONSOLE_QUERY_PAGE_DAYS` (default 90) applies to `search_console_query_pages`, which has no rollup and is only read for the latest window. `search_console_daily` totals and the import markers are never pruned: they are the long-term aggregate and they stop a pruned day from being re-imported. Deletes run in 5,000-row batches under a wall-clock deadline, so a large backlog drains over several runs instead of holding a lock.
 - **Measured** with 2.4 million query rows (16 months × 5,000 a day), local MySQL 8.4, top 50 queries:
 
   | Range | Before | After |
@@ -207,6 +208,13 @@ Rank tracking, migration `000015` (ADR-024). Check days are UTC dates.
 - `project_ranking_sync` — per project: status, last error, last complete check day, last success
 
 The keyword table uses `ROW_NUMBER()`/`MIN() OVER` window functions and a CTE (MySQL 8.0+, MariaDB 10.2+).
+
+**Retention** (#41): a daily job (`PruneRankHistoryJob`, 03:13) trims two things and keeps both long-term records:
+
+- `ranking_snapshots.top_results` and `paa_questions` are set to NULL once the check is older than `RANKING_SERP_PAYLOAD_DAYS` (default 90). `position`, `absolute_position`, `url` and `serp_features` stay forever, so the rank history is intact while the 1–4 KB SERP payload per keyword, device and day goes. Readers already treat a NULL payload as "not stored" rather than as an empty result.
+- `competitor_rankings` rows are deleted once the check is older than `COMPETITOR_RANKING_DAYS` (default 400), because `competitor_daily` keeps the visibility aggregate forever.
+
+Both run in 2,000-row statements under a wall-clock deadline, 25 projects per run, so a backlog drains across runs instead of holding an InnoDB lock.
 
 ### Pages
 
@@ -508,7 +516,7 @@ The Pages catalog declares `CHARACTER SET utf8mb4` on its `JSON_TABLE` backlink 
   - `backlinks`: JSON per competitor page with referring domains, backlinks and rank; `backlinks_status`, `backlinks_error`, `backlinks_at`, `backlinks_cost`.
   - `created_by`, `created_at`, `updated_at`.
 - `2026_10_18_000400` (0.28.1): marks outlines read before 0.28.1 as `failed` with a note, so they can be read again at once with the main-content reader. Nothing is deleted.
-- `000044`: `ga4_settings` (workspace service-account credential), `ga4_project_properties` (property and import metadata), `ga4_landing_pages` (daily rows by project/date/exact URL hash). Originally a 28-day snapshot; `000048` adds retained history. Changing the property clears its old rows; an in-flight report can only write while its original property is still linked.
+- `000044`: `ga4_settings` (workspace service-account credential), `ga4_project_properties` (property and import metadata), `ga4_landing_pages` (daily rows by project/date/exact URL hash). Originally a 28-day snapshot; `000048` adds retained history. Changing the property clears its old rows; an in-flight report can only write while its original property is still linked. Since #43 the row holds `page_id` into the `pages` dictionary and joins for its URL: the address and its hash are no longer repeated on every daily row. A landing page GA4 reports but Search Console never did gets its own `pages` row during the migration.
 - `000045`: forward-only corrective migration changing the new CrUX key and GA4 credential columns to `BLOB`, preserving encrypted binary envelopes. Never edit an applied migration.
 - `000046`: `local_locations` (project/public UUID, CID, coordinates, language, keyword list and weekly opt-in), `local_location_checks` (daily resumable keyword results and profile), `local_reviews` (latest normalized review sample, submission/poll state and task ID). Review keys are a location UUID or `primary`; every lookup is scoped by project. Removing a branch removes its checks and reviews. Primary location tables and history are unchanged. Hard project deletion cascades through these tables; background due lists exclude soft-deleted projects and workspaces.
 

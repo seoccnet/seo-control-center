@@ -174,6 +174,21 @@ final class InMemorySearchPerformance implements SearchPerformanceStore, SearchP
         return 0; // The in-memory reader always aggregates days.
     }
 
+    public function pruneDetail(int $projectId, string $dailyBefore, string $queryPagesBefore, \Closure $continue): array
+    {
+        // The fake keeps no rollups, so no month counts as rolled up and the
+        // daily detail is never dropped; the query/page pairs are by date (#40).
+        $removed = 0;
+        foreach (array_keys($this->queryPages[$projectId] ?? []) as $date) {
+            if ($date < $queryPagesBefore && $continue()) {
+                unset($this->queryPages[$projectId][$date]);
+                ++$removed;
+            }
+        }
+
+        return ['queries' => 0, 'pages' => 0, 'query_pages' => $removed];
+    }
+
     public function replaceDay(int $projectId, string $date, array $rows): void
     {
         $this->details[$projectId][$date] = $rows;

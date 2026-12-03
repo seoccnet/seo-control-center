@@ -29,6 +29,10 @@ final readonly class SupportBundle
         'session.secure', 'session.idle_timeout', 'session.absolute_lifetime',
         'security.hsts.enabled', 'logging.level', 'backup.keep',
         'search_console.backfill_days', 'search_console.max_rows_per_day', 'search_console.totals_refresh_hours',
+        'search_console.daily_detail_days', 'search_console.query_page_days',
+        'rankings.serp_payload_days', 'rankings.competitor_ranking_days',
+        'retention.system_event_days', 'retention.mcp_write_days', 'retention.delivery_days',
+        'retention.research_days', 'retention.audit_log_days', 'retention.assistant_days',
         'dataforseo.sandbox', 'dataforseo.raw_response_days',
     ];
     private const int LOG_FILES = 3;

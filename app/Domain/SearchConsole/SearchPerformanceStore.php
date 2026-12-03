@@ -56,4 +56,18 @@ interface SearchPerformanceStore
      * @param \Closure(): bool $continue
      */
     public function refreshRollups(int $projectId, \Closure $continue): int;
+
+    /**
+     * Deletes daily detail older than the given cutoffs (#40), in bounded
+     * chunks while $continue() allows. Query and page rows go only for months
+     * whose rollup already exists, so the monthly history survives; query/page
+     * pairs go by date alone because no rollup covers them. Daily totals
+     * (search_console_daily) and the import markers are never touched.
+     *
+     * @param string $dailyBefore the oldest date kept for queries and pages, Y-m-d
+     * @param string $queryPagesBefore the oldest date kept for query/page pairs, Y-m-d
+     * @param \Closure(): bool $continue
+     * @return array{queries: int, pages: int, query_pages: int} rows deleted per table
+     */
+    public function pruneDetail(int $projectId, string $dailyBefore, string $queryPagesBefore, \Closure $continue): array;
 }

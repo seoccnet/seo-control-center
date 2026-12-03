@@ -30,6 +30,7 @@ use SeoControlCenter\Domain\Rankings\SerpProvider;
 use SeoControlCenter\Domain\SearchConsole\SearchPerformanceReader;
 use SeoControlCenter\Modules\Rankings\Controllers\RankingsController;
 use SeoControlCenter\Modules\Rankings\Jobs\CheckRankingsJob;
+use SeoControlCenter\Modules\Rankings\Jobs\PruneRankHistoryJob;
 use SeoControlCenter\Modules\Rankings\Jobs\ScheduleRankChecksJob;
 use SeoControlCenter\Modules\Rankings\Persistence\PdoRankingRepository;
 
@@ -142,12 +143,22 @@ final class RankingsModule implements Module, ProvidesJobs
         ));
         $jobs->requireFeature(CheckRankingsJob::TYPE, Feature::RankTracking);
         $jobs->requireFeature(ScheduleRankChecksJob::TYPE, Feature::RankTracking);
+        $jobs->register(PruneRankHistoryJob::TYPE, static fn(): PruneRankHistoryJob => new PruneRankHistoryJob(
+            $container->make(\SeoControlCenter\Domain\Projects\ProjectRepository::class),
+            $container->make(RankingRepository::class),
+            $container->make(\SeoControlCenter\Domain\Competitors\CompetitorRepository::class),
+            $container->make(Clock::class),
+            $container->make(\SeoControlCenter\Core\Config\Config::class)->int('rankings.serp_payload_days', 90),
+            $container->make(\SeoControlCenter\Core\Config\Config::class)->int('rankings.competitor_ranking_days', 400),
+        ));
     }
 
     public function registerSchedule(Scheduler $scheduler): void
     {
         // Only projects where someone switched tracking on are checked (paid).
         $scheduler->add(new ScheduledTask('rankings.schedule', '41 * * * *', ScheduleRankChecksJob::TYPE, 'default'));
+        // Retention runs once a day, before the checks, so it never competes with a paid run.
+        $scheduler->add(new ScheduledTask('rankings.prune', '13 3 * * *', PruneRankHistoryJob::TYPE, 'default'));
     }
 
     public function migrationPaths(): array

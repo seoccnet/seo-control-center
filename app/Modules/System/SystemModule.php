@@ -175,6 +175,7 @@ final class SystemModule implements Module, ProvidesJobs
             $container->make(SessionConfig::class),
             $container->make(Clock::class),
             $container->make(LoggerInterface::class),
+            $container->make(\SeoControlCenter\Core\Config\Config::class),
         ));
         $jobs->register(ReencryptSecretsJob::TYPE, static fn(): ReencryptSecretsJob => new ReencryptSecretsJob(
             $container->make(SecretRotator::class),

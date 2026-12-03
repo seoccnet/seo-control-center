@@ -32,11 +32,11 @@ $next = $current?->nextStep();
     </div>
     <div class="onboarding-banner-actions">
         <?php if ($setupOpen || ($log->needsAttention() && $current === null)): ?>
-            <a class="button" href="/quests?chapter=foundations<?= $projectQuery ?>"><?= $foundations->done > 1 ? 'Continue setup' : 'Set up my website' ?><?= $view->icon('arrow-right') ?></a>
+            <a class="button button-ghost" href="/quests?chapter=foundations<?= $projectQuery ?>"><?= $foundations->done > 1 ? 'Continue setup' : 'Set up my website' ?><?= $view->icon('arrow-right') ?></a>
         <?php elseif ($current !== null): ?>
-            <a class="button" href="/quests/<?= $view->e($current->quest->key) ?>">Continue quest<?= $view->icon('arrow-right') ?></a>
+            <a class="button button-ghost" href="/quests/<?= $view->e($current->quest->key) ?>">Continue quest<?= $view->icon('arrow-right') ?></a>
         <?php else: ?>
-            <a class="button" href="/quests">Open the Quest Log<?= $view->icon('arrow-right') ?></a>
+            <a class="button button-ghost" href="/quests">Open the Quest Log<?= $view->icon('arrow-right') ?></a>
         <?php endif; ?>
         <?php if ($log->needsAttention() && !$setupOpen): ?><a class="button button-ghost button-small" href="/quests?chapter=foundations<?= $projectQuery ?>">Review setup</a><?php endif; ?>
         <form method="post" action="/quests/visibility"><?= $view->csrfField() ?><input type="hidden" name="hidden" value="1"><input type="hidden" name="return" value="<?= $view->e($return) ?>"><button class="button button-ghost button-small" type="submit">Hide this card</button></form>

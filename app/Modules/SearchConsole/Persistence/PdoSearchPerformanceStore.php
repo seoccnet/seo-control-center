@@ -19,6 +19,8 @@ use SeoControlCenter\Domain\SearchConsole\SyncState;
 final readonly class PdoSearchPerformanceStore implements SearchPerformanceStore
 {
     private const int BATCH = 500;
+    /** Rows one DELETE removes before the prune loop checks the clock (#40). */
+    private const int PRUNE_BATCH = 5000;
     private const int QUERY_MAX_LENGTH = 500;
     private const int URL_MAX_LENGTH = 2048;
 
@@ -244,6 +246,50 @@ final readonly class PdoSearchPerformanceStore implements SearchPerformanceStore
         }
 
         return $rebuilt;
+    }
+
+    public function pruneDetail(int $projectId, string $dailyBefore, string $queryPagesBefore, \Closure $continue): array
+    {
+        $deleted = ['queries' => 0, 'pages' => 0, 'query_pages' => 0];
+        // Only months that are already rolled up lose their daily rows: the
+        // monthly tables are the long-term record, so a month that never rolled
+        // up keeps its detail however old it is (#40).
+        $months = $this->db->fetchAll(
+            'SELECT month FROM search_console_rollup_months WHERE project_id = ? AND month < ? ORDER BY month',
+            [$projectId, $dailyBefore],
+        );
+        foreach (['queries', 'pages'] as $table) {
+            foreach ($months as $row) {
+                $month = (string) $row['month'];
+                $start = $month;
+                $end = (new \DateTimeImmutable($month))->modify('last day of this month')->format('Y-m-d');
+                if ($end >= $dailyBefore) {
+                    $end = (new \DateTimeImmutable($dailyBefore))->modify('-1 day')->format('Y-m-d');
+                }
+                while ($start <= $end && $continue()) {
+                    $removed = $this->db->execute(
+                        sprintf('DELETE FROM search_console_%s WHERE project_id = ? AND date >= ? AND date <= ? LIMIT %d', $table, self::PRUNE_BATCH),
+                        [$projectId, $start, $end],
+                    );
+                    $deleted[$table] += $removed;
+                    if ($removed < self::PRUNE_BATCH) {
+                        break;
+                    }
+                }
+            }
+        }
+        while ($continue()) {
+            $removed = $this->db->execute(
+                'DELETE FROM search_console_query_pages WHERE project_id = ? AND date < ? LIMIT ' . self::PRUNE_BATCH,
+                [$projectId, $queryPagesBefore],
+            );
+            $deleted['query_pages'] += $removed;
+            if ($removed < self::PRUNE_BATCH) {
+                break;
+            }
+        }
+
+        return $deleted;
     }
 
     /**
