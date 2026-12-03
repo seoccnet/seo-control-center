@@ -63,10 +63,18 @@ $actions = $link !== null && $canImport ? '<form method="post" action="' . $view
 <section class="overview-section" aria-labelledby="overview-growth-title">
 <div class="overview-section-head"><h2 class="overview-section-title" id="overview-growth-title">Growth &amp; risks</h2><p class="overview-section-intro">Technical problems that can cost traffic, demand you do not rank for yet, and how you compare with competitors.</p></div>
 <div class="overview-decision-grid overview-section-grid is-growth">
-<?php if (!$missing['risks']): ?><div class="overview-evidence-stack"><?= $view->partial('partials/overview-risks', compact('evidence', 'project', 'base')) ?></div><?php endif; ?>
-<?php if (!$missing['demand']): ?><div class="overview-evidence-stack"><?= $view->partial('partials/overview-demand', compact('evidence', 'base')) ?></div><?php endif; ?>
-<?php if (!$missing['visibility']): ?><div class="overview-evidence-stack"><?= $view->partial('partials/overview-visibility', compact('evidence', 'rankings', 'competitors', 'competitorCount', 'project', 'base')) ?></div><?php endif; ?>
-<?php if ($evidence['local'] !== null): ?><div class="overview-evidence-stack"><?= $view->partial('partials/overview-local', compact('evidence', 'base')) ?></div><?php endif; ?>
+<?php if (!$missing['risks'] || !$missing['visibility']): ?>
+<div class="overview-evidence-stack">
+<?php if (!$missing['risks']): ?><?= $view->partial('partials/overview-risks', compact('evidence', 'project', 'base')) ?><?php endif; ?>
+<?php if (!$missing['visibility']): ?><?= $view->partial('partials/overview-visibility', compact('evidence', 'rankings', 'competitors', 'competitorCount', 'project', 'base')) ?><?php endif; ?>
+</div>
+<?php endif; ?>
+<?php if (!$missing['demand'] || $evidence['local'] !== null): ?>
+<div class="overview-evidence-stack">
+<?php if (!$missing['demand']): ?><?= $view->partial('partials/overview-demand', compact('evidence', 'base')) ?><?php endif; ?>
+<?php if ($evidence['local'] !== null): ?><?= $view->partial('partials/overview-local', compact('evidence', 'base')) ?><?php endif; ?>
+</div>
+<?php endif; ?>
 </div>
 </section>
 <?php endif; ?>
