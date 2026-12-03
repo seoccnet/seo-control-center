@@ -873,10 +873,10 @@ main.content :is(.kpi, .stat, .summary-tile, .insight-metric, .mono) { font-vari
 :root[data-theme="light"] .topbar-user .assistant.is-open .assistant-launcher { color: #ffffff; }
 
 /* 2. Theme toggle icon swap: show Sun in dark mode (to switch to light), Moon in light mode (to switch to dark). */
+.theme-toggle :is(.theme-icon-dark, .theme-icon-light) { display: inline-flex; align-items: center; justify-content: center; }
 .theme-toggle .theme-icon-light { display: none; }
 :root[data-theme="light"] .theme-toggle .theme-icon-dark { display: none; }
 :root[data-theme="light"] .theme-toggle .theme-icon-light { display: inline-flex; }
-.theme-toggle :is(.theme-icon-dark, .theme-icon-light) { display: inline-flex; align-items: center; justify-content: center; }
 
 /* 3. Light Mode WCAG AA (>= 4.5:1) contrast on opportunity badges and disabled pagination. */
 :root[data-theme="light"] .opportunities-workspace .opportunity-type-badge {
