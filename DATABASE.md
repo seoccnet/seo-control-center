@@ -1,5 +1,11 @@
 # Database Design
 
+## Local grid rivals, nofollow internal links and external link regions (1.9.0, migrations 2026_12_03_000100–000300)
+
+- `local_grids.rivals` and `local_location_grids.rivals` (`2026_12_03_000100`, `TEXT NULL`): JSON map of grid point index to the top-3 local pack entries (`cid`, `title`, `position`) for Share of Local Voice (SoLV). NULL on older grids.
+- `site_audit_links.nofollow` (`2026_12_03_000200`, `TINYINT(1) NOT NULL DEFAULT 0`): records `rel="nofollow"` on internal links for audit flagging and editorial `LinkRank` weighting.
+- `site_audit_resources.region` (`2026_12_03_000300`, `VARCHAR(24) CHARACTER SET ascii COLLATE ascii_bin NULL`): records the page region of external links for template link-equity auditing.
+
 ## Target pages and link outreach (1.8.0, migrations 2026_11_19_000300–000400)
 
 - `keyword_targets` — per tracked keyword (PK `project_keyword_id`, cascades with the keyword): `project_id` (cascade), `url` (2,048), `set_by` (SET NULL), `set_at`.
