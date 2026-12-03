@@ -87,6 +87,55 @@ final class RankingRepositoryTest extends FullStackTestCase
         self::assertSame('rival.test', json_decode((string) $top, true)[0]['domain']);
     }
 
+    /** #41: old SERP payloads go, the rank numbers stay, and competitors lose only their oldest rows. */
+    public function testOldSerpPayloadsAndCompetitorRowsArePruned(): void
+    {
+        $acme = $this->createUser('owner@acme.test', 'Acme');
+        self::assertNotNull($acme['workspace']);
+        $ws = $acme['workspace']->id;
+        $project = $this->project($ws, '0190f2a4-7b3c-7d2e-9c1a-2b3c4d5e6f82');
+        $keywords = $this->app->make(KeywordRepository::class);
+        $repo = $this->app->make(RankingRepository::class);
+        $keywords->add($project, ['red shoes'], KeywordLocale::default(), $acme['user']->id);
+        $id = (int) $this->db->fetchValue('SELECT id FROM project_keywords WHERE project_id = ? ORDER BY id LIMIT 1', [$project]);
+        $publicId = (string) $this->db->fetchValue('SELECT public_id FROM project_keywords WHERE id = ?', [$id]);
+        $old = (new \DateTimeImmutable('-200 days', new \DateTimeZone('UTC')))->format('Y-m-d');
+        $recent = (new \DateTimeImmutable('-2 days', new \DateTimeZone('UTC')))->format('Y-m-d');
+        $snap = fn(string $day): RankSnapshot => new RankSnapshot($id, $project, SerpDevice::Desktop, $day, 4, 7, 'https://acme.test/red', ['people_also_ask'], [['position' => 1, 'domain' => 'rival.test', 'url' => 'https://rival.test/red']], 'acme.test', ['how to pick red shoes'], 'Red shoes');
+        $repo->storeSnapshot($snap($old));
+        $repo->storeSnapshot($snap($recent));
+
+        $before = (new \DateTimeImmutable('-90 days', new \DateTimeZone('UTC')))->format('Y-m-d');
+        self::assertSame(1, $repo->stripSerpPayloads($project, $before, static fn(): bool => true), 'Only the old snapshot carried a payload.');
+        self::assertSame(0, $repo->stripSerpPayloads($project, $before, static fn(): bool => true), 'A second run finds nothing to clear.');
+        self::assertSame(0, $repo->stripSerpPayloads($project, (new \DateTimeImmutable('-365 days'))->format('Y-m-d'), static fn(): bool => false), 'The deadline stops it before the first batch.');
+
+        $rows = array_column($this->db->fetchAll('SELECT checked_on, position, absolute_position, url, serp_features, top_results, paa_questions FROM ranking_snapshots WHERE project_id = ? ORDER BY checked_on', [$project]), null, 'checked_on');
+        self::assertNull($rows[$old]['top_results']);
+        self::assertNull($rows[$old]['paa_questions']);
+        self::assertSame(4, (int) $rows[$old]['position'], 'The position survives: only the payload is dropped.');
+        self::assertSame(7, (int) $rows[$old]['absolute_position']);
+        self::assertSame('https://acme.test/red', $rows[$old]['url']);
+        self::assertSame('people_also_ask', $rows[$old]['serp_features']);
+        self::assertNotNull($rows[$recent]['top_results'], 'Recent history keeps its payload.');
+        self::assertSame([$old, $recent], array_column($repo->history($project, $publicId, SerpDevice::Desktop, (new \DateTimeImmutable('-365 days'))->format('Y-m-d')), 'date'), 'History still reads with the payload gone.');
+        self::assertSame(4, $repo->history($project, $publicId, SerpDevice::Desktop, $old)[0]->position);
+
+        // Competitor positions: the day past 400 days goes, the newer ones stay, the aggregate stays.
+        $competitors = $this->app->make(\SeoControlCenter\Domain\Competitors\CompetitorRepository::class);
+        $competitor = $competitors->add($project, 'rival.test', \SeoControlCenter\Domain\Competitors\Competitor::MANUAL, $acme['user']->id);
+        self::assertNotNull($competitor);
+        $ancient = (new \DateTimeImmutable('-500 days', new \DateTimeZone('UTC')))->format('Y-m-d');
+        foreach ([$ancient => 3, $old => 4, $recent => 5] as $day => $position) {
+            $competitors->recordPositions($id, SerpDevice::Desktop, $day, [['competitor_id' => $competitor->id, 'position' => $position, 'url' => 'https://rival.test/red']]);
+        }
+        $competitors->aggregate($project, $ws, SerpDevice::Desktop, $recent);
+
+        self::assertSame(1, $competitors->pruneRankings($project, (new \DateTimeImmutable('-400 days', new \DateTimeZone('UTC')))->format('Y-m-d'), static fn(): bool => true), 'The 500-day-old day is past the 400-day window.');
+        self::assertSame([$old, $recent], array_column($this->db->fetchAll('SELECT checked_on FROM competitor_rankings WHERE project_keyword_id = ? ORDER BY checked_on', [$id]), 'checked_on'), 'The newer competitor days are inside the window.');
+        self::assertGreaterThan(0, (int) $this->db->fetchValue('SELECT COUNT(*) FROM competitor_daily WHERE competitor_id = ?', [$competitor->id]), 'The visibility aggregate is the long-term record and stays.');
+    }
+
     public function testSettingsDueProjectsAndSyncState(): void
     {
         $acme = $this->createUser('owner@acme.test', 'Acme');

@@ -68,13 +68,33 @@ final readonly class PdoGa4Repository implements Ga4Repository
                 $this->db->execute('INSERT INTO ga4_import_days (project_id, date, currency, timezone, limited, thresholded) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE currency = VALUES(currency), timezone = VALUES(timezone), limited = VALUES(limited), thresholded = VALUES(thresholded)', [$projectId, $date, $report->currency, $report->timezone, $report->limited ? 1 : 0, $report->thresholded ? 1 : 0]);
             }
             foreach (array_chunk($report->rows, 500) as $chunk) {
+                // Landing pages live in the pages dictionary, so the same URL is
+                // stored once per project instead of once per day (#43).
+                $pages = [];
+                $pagesParams = [];
+                foreach ($chunk as $row) {
+                    $pages[] = '(?, UNHEX(?), ?, ?)';
+                    array_push($pagesParams, $projectId, hash('sha256', $row->url), $row->url, $row->date . ' 00:00:00');
+                }
+                $this->db->execute('INSERT IGNORE INTO pages (project_id, url_hash, url, first_seen_at) VALUES ' . implode(', ', $pages), $pagesParams);
+
+                $hashes = array_values(array_unique(array_map(static fn($row): string => hash('sha256', $row->url), $chunk)));
+                $ids = [];
+                $rows = $this->db->fetchAll(
+                    'SELECT id, HEX(url_hash) AS hash FROM pages WHERE project_id = ? AND url_hash IN (' . implode(', ', array_fill(0, count($hashes), 'UNHEX(?)')) . ')',
+                    [$projectId, ...$hashes],
+                );
+                foreach ($rows as $page) {
+                    $ids[strtolower((string) $page['hash'])] = (int) $page['id'];
+                }
+
                 $params = [];
                 $values = [];
                 foreach ($chunk as $row) {
-                    $values[] = '(?, ?, UNHEX(?), ?, ?, ?, ?)';
-                    array_push($params, $projectId, $row->date, hash('sha256', $row->url), $row->url, $row->sessions, $row->conversions, $row->revenue);
+                    $values[] = '(?, ?, ?, ?, ?, ?)';
+                    array_push($params, $projectId, $row->date, $ids[hash('sha256', $row->url)], $row->sessions, $row->conversions, $row->revenue);
                 }
-                $this->db->execute('INSERT INTO ga4_landing_pages (project_id, date, url_hash, url, sessions, conversions, revenue) VALUES ' . implode(', ', $values) . ' ON DUPLICATE KEY UPDATE sessions = sessions + VALUES(sessions), conversions = conversions + VALUES(conversions), revenue = revenue + VALUES(revenue)', $params);
+                $this->db->execute('INSERT INTO ga4_landing_pages (project_id, date, page_id, sessions, conversions, revenue) VALUES ' . implode(', ', $values) . ' ON DUPLICATE KEY UPDATE sessions = sessions + VALUES(sessions), conversions = conversions + VALUES(conversions), revenue = revenue + VALUES(revenue)', $params);
             }
             $span = $this->db->fetchOne('SELECT MIN(date) AS first_date, MAX(date) AS last_date, MAX(limited) AS limited, MAX(thresholded) AS thresholded FROM ga4_import_days WHERE project_id = ? AND currency = ? AND timezone = ?', [$projectId, $report->currency, $report->timezone]);
             $this->db->execute(
@@ -97,27 +117,30 @@ final readonly class PdoGa4Repository implements Ga4Repository
     }
     public function landingPages(int $projectId, DateRange $range, int $limit = 100, ?string $url = null, array $urls = [], int $offset = 0): array
     {
-        $filter = $url !== null ? ' AND url_hash = UNHEX(?)' : '';
+        $filter = $url !== null ? ' AND p.url_hash = UNHEX(?)' : '';
         $hashes = array_map(static fn(string $value): string => hash('sha256', $value), $urls);
         if ($hashes !== []) {
-            $filter .= ' AND url_hash IN (' . implode(', ', array_fill(0, count($hashes), 'UNHEX(?)')) . ')';
+            $filter .= ' AND p.url_hash IN (' . implode(', ', array_fill(0, count($hashes), 'UNHEX(?)')) . ')';
         }
         return array_map(
             static fn(array $r): array => ['url' => (string) $r['url'], 'sessions' => (int) $r['sessions'], 'conversions' => (float) $r['conversions'], 'revenue' => (float) $r['revenue']],
             $this->db->fetchAll(
-                'SELECT url, SUM(sessions) AS sessions, SUM(conversions) AS conversions, SUM(revenue) AS revenue FROM ga4_landing_pages l WHERE project_id = ? AND date BETWEEN ? AND ? AND EXISTS (SELECT 1 FROM ga4_import_days d JOIN ga4_project_properties p ON p.project_id = d.project_id AND p.currency = d.currency AND p.timezone = d.timezone WHERE d.project_id = l.project_id AND d.date = l.date)' . $filter . ' GROUP BY url_hash, url ORDER BY revenue DESC, conversions DESC, sessions DESC, url ASC LIMIT ' . max(1, min(10000, $limit)) . ' OFFSET ' . max(0, min(100000, $offset)),
+                'SELECT p.url AS url, SUM(l.sessions) AS sessions, SUM(l.conversions) AS conversions, SUM(l.revenue) AS revenue FROM ga4_landing_pages l JOIN pages p ON p.id = l.page_id WHERE l.project_id = ? AND l.date BETWEEN ? AND ? AND EXISTS (SELECT 1 FROM ga4_import_days d JOIN ga4_project_properties pp ON pp.project_id = d.project_id AND pp.currency = d.currency AND pp.timezone = d.timezone WHERE d.project_id = l.project_id AND d.date = l.date)' . $filter . ' GROUP BY p.url_hash, p.url ORDER BY revenue DESC, conversions DESC, sessions DESC, p.url ASC LIMIT ' . max(1, min(10000, $limit)) . ' OFFSET ' . max(0, min(100000, $offset)),
                 [$projectId, $range->fromString(), $range->toString(), ...($url !== null ? [hash('sha256', $url)] : []), ...$hashes]
             )
         );
     }
     public function totals(int $projectId, DateRange $range, ?string $url = null): array
     {
-        $row = $this->db->fetchOne('SELECT SUM(l.sessions) AS sessions, SUM(l.conversions) AS conversions, SUM(l.revenue) AS revenue, COUNT(DISTINCT l.url_hash) AS pages FROM ga4_landing_pages l JOIN ga4_import_days d ON d.project_id = l.project_id AND d.date = l.date JOIN ga4_project_properties p ON p.project_id = d.project_id AND p.currency = d.currency AND p.timezone = d.timezone WHERE l.project_id = ? AND l.date BETWEEN ? AND ?' . ($url !== null ? ' AND l.url_hash = UNHEX(?)' : ''), [$projectId, $range->fromString(), $range->toString(), ...($url !== null ? [hash('sha256', $url)] : [])]);
+        $row = $this->db->fetchOne('SELECT SUM(l.sessions) AS sessions, SUM(l.conversions) AS conversions, SUM(l.revenue) AS revenue, COUNT(DISTINCT l.page_id) AS pages FROM ga4_landing_pages l JOIN pages p ON p.id = l.page_id JOIN ga4_import_days d ON d.project_id = l.project_id AND d.date = l.date JOIN ga4_project_properties pp ON pp.project_id = d.project_id AND pp.currency = d.currency AND pp.timezone = d.timezone WHERE l.project_id = ? AND l.date BETWEEN ? AND ?' . ($url !== null ? ' AND p.url_hash = UNHEX(?)' : ''), [$projectId, $range->fromString(), $range->toString(), ...($url !== null ? [hash('sha256', $url)] : [])]);
         return ['sessions' => (int) ($row['sessions'] ?? 0), 'conversions' => (float) ($row['conversions'] ?? 0), 'revenue' => (float) ($row['revenue'] ?? 0), 'pages' => (int) ($row['pages'] ?? 0)];
     }
     public function daily(int $projectId, DateRange $range, ?string $url = null): array
     {
-        return array_map(static fn(array $r): array => ['date' => (string) $r['date'], 'sessions' => (int) $r['sessions'], 'conversions' => (float) $r['conversions'], 'revenue' => (float) $r['revenue']], $this->db->fetchAll('SELECT d.date, COALESCE(SUM(l.sessions), 0) AS sessions, COALESCE(SUM(l.conversions), 0) AS conversions, COALESCE(SUM(l.revenue), 0) AS revenue FROM ga4_import_days d JOIN ga4_project_properties p ON p.project_id = d.project_id AND p.currency = d.currency AND p.timezone = d.timezone LEFT JOIN ga4_landing_pages l ON l.project_id = d.project_id AND l.date = d.date' . ($url !== null ? ' AND l.url_hash = UNHEX(?)' : '') . ' WHERE d.project_id = ? AND d.date BETWEEN ? AND ? GROUP BY d.date ORDER BY d.date', [...($url !== null ? [hash('sha256', $url)] : []), $projectId, $range->fromString(), $range->toString()]));
+        // The URL filter has to limit the landing-page rows, not the pages join:
+        // a day without rows for that URL is a zero, so the day must stay.
+        $join = $url !== null ? ' AND EXISTS (SELECT 1 FROM pages pg WHERE pg.id = l.page_id AND pg.url_hash = UNHEX(?))' : '';
+        return array_map(static fn(array $r): array => ['date' => (string) $r['date'], 'sessions' => (int) $r['sessions'], 'conversions' => (float) $r['conversions'], 'revenue' => (float) $r['revenue']], $this->db->fetchAll('SELECT d.date, COALESCE(SUM(l.sessions), 0) AS sessions, COALESCE(SUM(l.conversions), 0) AS conversions, COALESCE(SUM(l.revenue), 0) AS revenue FROM ga4_import_days d JOIN ga4_project_properties p ON p.project_id = d.project_id AND p.currency = d.currency AND p.timezone = d.timezone LEFT JOIN ga4_landing_pages l ON l.project_id = d.project_id AND l.date = d.date' . $join . ' WHERE d.project_id = ? AND d.date BETWEEN ? AND ? GROUP BY d.date ORDER BY d.date', [...($url !== null ? [hash('sha256', $url)] : []), $projectId, $range->fromString(), $range->toString()]));
     }
     public function coveredDays(int $projectId, DateRange $range): int
     {

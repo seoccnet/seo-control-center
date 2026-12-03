@@ -16,6 +16,7 @@ use SeoControlCenter\Domain\SearchConsole\FreshDay;
 use SeoControlCenter\Domain\SearchConsole\Metrics;
 use SeoControlCenter\Domain\SearchConsole\PerformanceDimension;
 use SeoControlCenter\Domain\SearchConsole\ProjectPropertyRepository;
+use SeoControlCenter\Domain\SearchConsole\QueryPageRow;
 use SeoControlCenter\Domain\SearchConsole\RowFilter;
 use SeoControlCenter\Domain\SearchConsole\SearchConsoleExtras;
 use SeoControlCenter\Domain\SearchConsole\SearchPerformanceReader;
@@ -234,6 +235,50 @@ final class SearchPerformanceStoreTest extends FullStackTestCase
         $this->store->purge($project);
         self::assertSame(0, (int) $this->db->fetchValue('SELECT COUNT(*) FROM search_console_queries_monthly WHERE project_id = ?', [$project]));
         self::assertSame(0, (int) $this->db->fetchValue('SELECT COUNT(*) FROM search_console_rollup_months WHERE project_id = ?', [$project]));
+    }
+
+    /** #40: only months already rolled up lose their daily detail; query/page pairs go by date. */
+    public function testPruningDropsRolledUpDaysAndKeepsUnrolledMonths(): void
+    {
+        $project = $this->project('0190f2a4-7b3c-7d2e-9c1a-2b3c4d5e6f74');
+        $days = [];
+        $date = new \DateTimeImmutable('2025-01-10');
+        for ($i = 0; $i < 40; ++$i, $date = $date->modify('+1 day')) { // 2025-01-10 .. 2025-02-18
+            $days[] = $date->format('Y-m-d');
+        }
+        $days[] = '2026-11-20';
+        $this->store->upsertDailyTotals($project, array_map(static fn(string $d): DailyMetrics => new DailyMetrics($d, new Metrics(10, 100, 5.0)), $days));
+        foreach ($days as $day) {
+            $this->store->replaceDay($project, $day, [
+                'query' => [$this->row('tomato seeds', 3, 30, 3.0)],
+                'page' => [$this->row('https://acme.test/seeds', 3, 30, 3.0)],
+                'device' => [],
+                'country' => [],
+            ]);
+        }
+        $this->store->replaceQueryPages($project, '2025-01-15', [new QueryPageRow('tomato seeds', 'https://acme.test/seeds', new Metrics(1, 10, 3.0))]);
+        $this->store->replaceQueryPages($project, '2026-11-20', [new QueryPageRow('tomato seeds', 'https://acme.test/seeds', new Metrics(1, 10, 3.0))]);
+        self::assertSame(3, $this->store->refreshRollups($project, static fn(): bool => true), 'January and February 2025 and November 2026 roll up.');
+        // February loses its rollup marker: its daily rows are then the only record.
+        $this->db->execute('DELETE FROM search_console_rollup_months WHERE project_id = ? AND month = ?', [$project, '2025-02-01']);
+
+        $deleted = $this->store->pruneDetail($project, '2026-01-01', '2026-01-01', static fn(): bool => true);
+
+        $count = fn(string $sql, array $params = []): int => (int) $this->db->fetchValue($sql, $params);
+        self::assertSame(22, $deleted['queries'], 'The 22 January query rows go.');
+        self::assertSame(22, $deleted['pages']);
+        self::assertSame(1, $deleted['query_pages'], 'The old query/page pair goes, the recent one stays.');
+        self::assertSame(0, $count('SELECT COUNT(*) FROM search_console_queries WHERE project_id = ? AND date BETWEEN ? AND ?', [$project, '2025-01-01', '2025-01-31']));
+        self::assertSame(18, $count('SELECT COUNT(*) FROM search_console_queries WHERE project_id = ? AND date BETWEEN ? AND ?', [$project, '2025-02-01', '2025-02-28']), 'A month without a rollup keeps its detail, however old.');
+        self::assertSame(1, $count('SELECT COUNT(*) FROM search_console_queries WHERE project_id = ? AND date = ?', [$project, '2026-11-20']), 'The recent window is untouched.');
+        self::assertSame(1, $count('SELECT COUNT(*) FROM search_console_rollup_months WHERE project_id = ? AND month = ?', [$project, '2025-01-01']), 'The monthly rollup is the long-term record and stays.');
+        self::assertGreaterThan(0, $count('SELECT COUNT(*) FROM search_console_queries_monthly WHERE project_id = ? AND month = ?', [$project, '2025-01-01']));
+        self::assertSame(0, $count('SELECT COUNT(*) FROM search_console_query_pages WHERE project_id = ? AND date < ?', [$project, '2026-01-01']));
+        self::assertSame(1, $count('SELECT COUNT(*) FROM search_console_query_pages WHERE project_id = ?', [$project]));
+        self::assertSame(count($days), $count('SELECT COUNT(*) FROM search_console_daily WHERE project_id = ?', [$project]), 'Daily totals are never pruned.');
+
+        // The deadline stops the work between batches and reports what it did.
+        self::assertSame(['queries' => 0, 'pages' => 0, 'query_pages' => 0], $this->store->pruneDetail($project, '2027-01-01', '2027-01-01', static fn(): bool => false));
     }
 
     public function testImportJobHonoursTheLockAndQueuesAContinuation(): void

@@ -129,4 +129,27 @@ final class DataForSeoPersistenceTest extends FullStackTestCase
         self::assertSame(1, $store->purgeExpired(new \DateTimeImmutable('now', new \DateTimeZone('UTC'))));
         self::assertSame(1, (int) $this->db->fetchValue('SELECT COUNT(*) FROM provider_responses'));
     }
+
+    /** #39: one batch per run falls behind a burst, so the purge drains until it is gone. */
+    public function testPurgeDrainsMoreThanOneBatch(): void
+    {
+        $acme = $this->createUser('owner@acme.test', 'Acme');
+        self::assertNotNull($acme['workspace']);
+        $store = $this->app->make(ProviderResponseStore::class);
+        $rows = ProviderResponseStore::PURGE_BATCH + 5;
+        $expired = (new \DateTimeImmutable('-1 day', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+        $now = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+        $values = implode(', ', array_fill(0, $rows, "(?, NULL, 'dataforseo', 'keyword_metrics', 200, ?, ?, ?)"));
+        $params = [];
+        for ($i = 0; $i < $rows; ++$i) {
+            array_push($params, $acme['workspace']->id, gzencode('{}', 6), $now, $expired);
+        }
+        $this->db->execute('INSERT INTO provider_responses (workspace_id, api_usage_id, provider, operation, http_status, body, created_at, expires_at) VALUES ' . $values, $params);
+        self::assertSame($rows, (int) $this->db->fetchValue('SELECT COUNT(*) FROM provider_responses'));
+
+        $purged = $store->purgeExpired(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+
+        self::assertSame($rows, $purged, 'Every expired row is removed, not just the first batch.');
+        self::assertSame(0, (int) $this->db->fetchValue('SELECT COUNT(*) FROM provider_responses'));
+    }
 }

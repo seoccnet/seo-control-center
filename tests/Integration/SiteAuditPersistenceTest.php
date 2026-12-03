@@ -120,9 +120,19 @@ final class SiteAuditPersistenceTest extends FullStackTestCase
             $next = $repo->create($this->projectId, $this->workspaceId, 'https://shop.test/', 3, 'scheduled', null);
             $repo->finish($next->id, 'cancelled', null, ['error' => 0, 'warning' => 0, 'notice' => 0], [], null);
         }
+        // An audit also carries resource rows and the refs that point at them (#39).
+        $hash = hash('sha256', 'https://cdn.test/logo.png');
+        $resourcesBefore = (int) $this->db->fetchValue('SELECT COUNT(*) FROM site_audit_resources WHERE audit_id = ?', [$audit->id]);
+        $this->db->execute('INSERT INTO site_audit_resources (audit_id, url_hash, url) VALUES (?, UNHEX(?), ?)', [$audit->id, $hash, 'https://cdn.test/logo.png']);
+        $resourceId = (int) $this->db->fetchValue('SELECT id FROM site_audit_resources WHERE audit_id = ? AND url_hash = UNHEX(?)', [$audit->id, $hash]);
+        $this->db->execute('INSERT INTO site_audit_resource_refs (audit_id, page_id, resource_id, kind) VALUES (?, ?, ?, ?)', [$audit->id, $pending[0]->id, $resourceId, 'image']);
+        self::assertSame($resourcesBefore + 1, (int) $this->db->fetchValue('SELECT COUNT(*) FROM site_audit_resources WHERE audit_id = ?', [$audit->id]));
+
         $repo->prune($this->projectId, 2);
         self::assertNull($repo->byId($audit->id));
         self::assertSame(0, (int) $this->db->fetchValue('SELECT COUNT(*) FROM site_audit_pages WHERE audit_id = ?', [$audit->id]));
+        self::assertSame(0, (int) $this->db->fetchValue('SELECT COUNT(*) FROM site_audit_resources WHERE audit_id = ?', [$audit->id]), 'Pruning removes the resource rows explicitly (#39).');
+        self::assertSame(0, (int) $this->db->fetchValue('SELECT COUNT(*) FROM site_audit_resource_refs WHERE audit_id = ?', [$audit->id]), 'Pruning removes the resource refs explicitly (#39).');
         self::assertCount(2, $repo->history($this->projectId, 10));
         self::assertSame('cancelled', $repo->latest($this->projectId)?->status);
         self::assertNull($repo->latest($this->projectId, 'completed'));

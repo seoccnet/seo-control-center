@@ -519,7 +519,9 @@ final readonly class PdoSiteAuditRepository implements SiteAuditRepository
         );
         foreach ($ids as $row) {
             // Children first, in chunks, so a large audit does not hold one huge delete.
-            foreach (['link_suggestions', 'site_audit_paragraphs', 'site_audit_link_contexts', 'site_audit_issues', 'site_audit_links', 'site_audit_pages'] as $table) {
+            // The resource refs go before the pages and resources they point at, and the
+            // resources last, so no unchunked cascade has to clear them (#39).
+            foreach (['link_suggestions', 'site_audit_paragraphs', 'site_audit_link_contexts', 'site_audit_issues', 'site_audit_links', 'site_audit_resource_refs', 'site_audit_pages', 'site_audit_resources'] as $table) {
                 while ($this->db->execute('DELETE FROM ' . $table . ' WHERE audit_id = ? LIMIT 5000', [(int) $row['id']]) > 0) {
                 }
             }

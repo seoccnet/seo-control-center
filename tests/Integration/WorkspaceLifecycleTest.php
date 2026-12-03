@@ -27,6 +27,10 @@ final class WorkspaceLifecycleTest extends FullStackTestCase
         $repo->rename($workspace->id, 'Acme Group');
         self::assertSame('Acme Group', $repo->forUser($acme['user']->id)[0]->workspace->name);
         self::assertSame(2, $repo->countAll());
+        // Site-wide maintenance needs every project, including one of a workspace nobody is looking at (#40).
+        $projects = $this->app->make(\SeoControlCenter\Domain\Projects\ProjectRepository::class)->allActive();
+        $internalId = (int) $this->db->fetchValue('SELECT id FROM projects WHERE public_id = ?', [$project]);
+        self::assertSame([['id' => $internalId, 'workspaceId' => $workspace->id]], $projects, 'Internal ids, because maintenance jobs scope on them.');
         self::assertNotNull($members->workspaceMembership($acme['user']->id, $workspace->id));
 
         $repo->softDelete($workspace->id);

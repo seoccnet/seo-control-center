@@ -150,4 +150,15 @@ interface RankingRepository
     public function syncState(int $projectId): ?RankingSyncState;
 
     public function setSyncState(int $projectId, string $status, ?string $error = null, ?string $checkedOn = null): void;
+
+    /**
+     * Drops the raw SERP payload of snapshots older than $before (#41), in
+     * bounded batches while $continue() allows. Position, absolute position,
+     * URL and SERP features stay: only top_results and the cached People-also-ask
+     * answers are cleared, because nothing reads them that far back.
+     *
+     * @param \Closure(): bool $continue
+     * @return int rows cleared
+     */
+    public function stripSerpPayloads(int $projectId, string $before, \Closure $continue): int;
 }

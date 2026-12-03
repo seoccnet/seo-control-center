@@ -215,6 +215,8 @@ Once a job has failed for good, it is listed with its redacted error under *Syst
 - Job handlers implement `Core\Queue\JobHandler` and are registered by modules implementing `ProvidesJobs` (`registerJobs`, `registerSchedule`).
 - Throw `PermanentJobException` for failures that must not be retried; anything else is retried with backoff 30 s, 60 s, 120 s … (max 1 h) until `max_attempts`.
 - Built-in scheduled tasks: `system.cleanup` hourly at :07 (expired or idle sessions, rate-limit buckets, password-reset tokens one day after expiry, schedule runs, completed jobs > 7 days, failed jobs > 30 days). Each delete is an indexed range delete of at most 2,000 rows. It repeats while full batches come back, for up to 60 seconds of the run's time, so a backlog drains without long locks.
+- The same job also applies the retention windows in `config/retention.php` (#42): `system_events` 30 days, the MCP write cache 7 days, expired OAuth codes and refresh tokens after a 24-hour grace, delivery records (`alert_webhook_deliveries`, `digest_log`, `report_deliveries`) 90 days, stored research lookups 90 days and inactive AI conversations 180 days (their messages follow by foreign key). `audit_logs` keeps 365 days by default and `AUDIT_LOG_RETENTION_DAYS=0` keeps it for ever. `alerts` are **not** pruned: the table has no read or resolved state, and deleting an alert would let its fingerprint-based dedupe fire the same alert again.
+- Three other daily retention jobs follow the same batch-and-deadline shape: `search_console.prune` at 04:47 (#40), `rankings.prune` at 03:13 (#41) and the site-audit and provider-response cleanup that runs with those stores.
 - Commands: `cron:run` (same as `bin/cron.php`), `queue:status`.
 
 ## HTTP cron fallback

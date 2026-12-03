@@ -71,4 +71,12 @@ final readonly class InMemoryProjectRepository implements ProjectRepository
     {
         return count(array_filter($this->dir->projects, fn(Project $p): bool => !isset($this->dir->deleted[$p->id])));
     }
+
+    public function allActive(): array
+    {
+        return array_values(array_map(
+            static fn(Project $p): array => ['id' => $p->id, 'workspaceId' => $p->workspaceId],
+            array_filter($this->dir->projects, fn(Project $p): bool => !isset($this->dir->deleted[$p->id])),
+        ));
+    }
 }

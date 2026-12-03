@@ -23,6 +23,8 @@ final readonly class PdoRankingRepository implements RankingRepository
 {
     /** Keyword table: how far back "previous" and "best" positions are looked up. */
     private const int HISTORY_DAYS = 365;
+    /** Rows one cleanup statement touches before the job checks the clock (#41). */
+    private const int PRUNE_BATCH = 2000;
     /** Days between two checks of a keyword that still count as consecutive for volatility (weekly checks plus a day). */
     private const int VOLATILITY_GAP = 8;
     /** Latest (rn = 1) and previous (rn = 2) check per keyword with the best position; parameters: project, device, since. */
@@ -548,6 +550,26 @@ final readonly class PdoRankingRepository implements RankingRepository
                 $now,
             ],
         );
+    }
+
+    public function stripSerpPayloads(int $projectId, string $before, \Closure $continue): int
+    {
+        $cleared = 0;
+        while ($continue()) {
+            // Only rows that still carry a payload, so a repeat run costs nothing.
+            $removed = $this->db->execute(
+                'UPDATE ranking_snapshots SET top_results = NULL, paa_questions = NULL
+                  WHERE project_id = ? AND checked_on < ? AND (top_results IS NOT NULL OR paa_questions IS NOT NULL)
+                  ORDER BY id LIMIT ' . self::PRUNE_BATCH,
+                [$projectId, $before],
+            );
+            $cleared += $removed;
+            if ($removed < self::PRUNE_BATCH) {
+                break;
+            }
+        }
+
+        return $cleared;
     }
 
     /**

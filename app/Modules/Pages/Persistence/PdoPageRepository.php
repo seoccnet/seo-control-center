@@ -28,7 +28,7 @@ final readonly class PdoPageRepository implements PageRepository
             UNION SELECT j.url COLLATE utf8mb4_bin FROM research_results r,
                 JSON_TABLE(r.items, '$[*]' COLUMNS (url VARCHAR(2048) CHARACTER SET utf8mb4 PATH '$.target_url')) j
                 WHERE r.project_id = ? AND r.kind IN ('bl_links', 'bl_lost_links') AND r.fetched_at IS NOT NULL AND j.url IS NOT NULL
-            UNION SELECT url COLLATE utf8mb4_bin FROM ga4_landing_pages WHERE project_id = ?
+            UNION SELECT p.url COLLATE utf8mb4_bin FROM ga4_landing_pages g JOIN pages p ON p.id = g.page_id WHERE g.project_id = ?
             UNION SELECT url COLLATE utf8mb4_bin FROM google_inspections WHERE project_id = ?",
             array_fill(0, 8, $projectId)];
     }

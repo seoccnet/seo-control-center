@@ -17,6 +17,8 @@ use SeoControlCenter\Domain\Rankings\SerpDevice;
 final readonly class PdoCompetitorRepository implements CompetitorRepository
 {
     private const int INSERT_CHUNK = 500;
+    /** Rows one cleanup statement removes before the job checks the clock (#41). */
+    private const int PRUNE_BATCH = 2000;
     private const string COLUMNS = 'id, public_id, project_id, domain, source, created_at';
 
     public function __construct(
@@ -198,6 +200,25 @@ final readonly class PdoCompetitorRepository implements CompetitorRepository
             $r['their_position'] !== null ? (int) $r['their_position'] : null,
             $r['their_url'] !== null ? (string) $r['their_url'] : null,
         ), $rows);
+    }
+
+    public function pruneRankings(int $projectId, string $before, \Closure $continue): int
+    {
+        $deleted = 0;
+        while ($continue()) {
+            // A multi-table DELETE cannot take a LIMIT, so the project is selected
+            // through the keyword table instead of a join (#41).
+            $removed = $this->db->execute(
+                'DELETE FROM competitor_rankings WHERE checked_on < ? AND project_keyword_id IN (SELECT id FROM project_keywords WHERE project_id = ?) LIMIT ' . self::PRUNE_BATCH,
+                [$before, $projectId],
+            );
+            $deleted += $removed;
+            if ($removed < self::PRUNE_BATCH) {
+                break;
+            }
+        }
+
+        return $deleted;
     }
 
     public function candidates(int $projectId, SerpDevice $device, string $date, string $ownDomain, int $limit): array

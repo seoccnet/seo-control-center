@@ -45,6 +45,7 @@ use SeoControlCenter\Modules\SearchConsole\Google\GoogleSearchConsoleApi;
 use SeoControlCenter\Modules\SearchConsole\Import\QueuedImportScheduler;
 use SeoControlCenter\Modules\SearchConsole\Import\SearchConsoleImporter;
 use SeoControlCenter\Modules\SearchConsole\Jobs\ImportSearchConsoleJob;
+use SeoControlCenter\Modules\SearchConsole\Jobs\PruneSearchConsoleDetailJob;
 use SeoControlCenter\Modules\SearchConsole\Jobs\SyncSearchConsoleJob;
 use SeoControlCenter\Modules\SearchConsole\Persistence\PdoConnectionRepository;
 use SeoControlCenter\Modules\SearchConsole\Persistence\PdoOAuthClientRepository;
@@ -223,12 +224,21 @@ final class SearchConsoleModule implements Module, ProvidesJobs
         ));
         $jobs->requireFeature(ImportSearchConsoleJob::TYPE, Feature::SearchConsole);
         $jobs->requireFeature(SyncSearchConsoleJob::TYPE, Feature::SearchConsole);
+        $jobs->register(PruneSearchConsoleDetailJob::TYPE, static fn(): PruneSearchConsoleDetailJob => new PruneSearchConsoleDetailJob(
+            $container->make(\SeoControlCenter\Domain\Projects\ProjectRepository::class),
+            $container->make(SearchPerformanceStore::class),
+            $container->make(Clock::class),
+            $container->make(Config::class)->int('search_console.daily_detail_days', 400),
+            $container->make(Config::class)->int('search_console.query_page_days', 90),
+        ));
     }
 
     public function registerSchedule(Scheduler $scheduler): void
     {
         // Google finalizes a day about 2-3 days later; checking every 6 hours picks new days up promptly.
         $scheduler->add(new ScheduledTask('search_console.sync', '23 */6 * * *', SyncSearchConsoleJob::TYPE, 'default'));
+        // Retention runs once a day, off the sync hours, so it never competes with an import.
+        $scheduler->add(new ScheduledTask('search_console.prune', '47 4 * * *', PruneSearchConsoleDetailJob::TYPE, 'default'));
     }
 
     public function migrationPaths(): array
