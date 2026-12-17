@@ -160,7 +160,10 @@ final class AssistantHttpTest extends TestCase
         self::assertSame('working', $first['status']);
         self::assertSame([['role' => 'user', 'text' => 'What should I do first?'], ['role' => 'assistant', 'text' => 'Let me look at your opportunities.'], ['role' => 'tool', 'text' => 'SEO opportunities']], $first['messages']);
         $call = $this->model->calls[0];
-        self::assertStringContainsString('The user is looking at the project "Acme Shop" (shop.acme.test, project_id ' . $this->s->acmeProject->publicId . ')', $call['system']);
+        self::assertStringContainsString('<workspace_context>', $call['system']);
+        self::assertStringContainsString('project_name: Acme Shop', $call['system']);
+        self::assertStringContainsString('project_domain: shop.acme.test', $call['system']);
+        self::assertStringContainsString('project_id: ' . $this->s->acmeProject->publicId, $call['system']);
         self::assertContains('opportunities_list', $call['tools']);
         self::assertContains('opportunity_set_status', $call['tools']);
         self::assertContains('site_audit_start', $call['tools']);

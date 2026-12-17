@@ -27,7 +27,13 @@ $view->extend('layouts/app', ['title' => 'Connect ' . $authorization->client->na
             <button type="submit" name="decision" value="deny" class="button button-ghost">Back to <?= $view->e($returnHost) ?></button>
         </form>
     <?php else: ?>
-        <p><strong><?= $view->e($authorization->client->name) ?></strong> wants to <strong>read</strong> the SEO data of a workspace. It can never change data, start paid lookups or see passwords and keys.</p>
+        <?php $hasWriteScopes = array_filter(array_keys($scopes), static fn(string $v): bool => str_ends_with($v, ':write')) !== []; ?>
+        <?php if ($hasWriteScopes): ?>
+            <p><strong><?= $view->e($authorization->client->name) ?></strong> is requesting <strong>read and write</strong> access to a workspace. Read scopes allow inspecting stored SEO data; optional write scopes below allow creating or updating items inside SEO Control Center. It can never see passwords or API keys.</p>
+            <p class="notice notice-warn" role="status">Review write permissions carefully. Uncheck any write permission you do not want this app to use.</p>
+        <?php else: ?>
+            <p><strong><?= $view->e($authorization->client->name) ?></strong> wants to <strong>read</strong> the SEO data of a workspace. It can never change data, start paid lookups or see passwords and keys.</p>
+        <?php endif; ?>
         <?php if ($error !== null): ?>
             <p class="notice notice-error" role="alert"><?= $view->e($error) ?></p>
         <?php endif; ?>

@@ -76,9 +76,22 @@ function table(header, align, rows) {
 }
 
 // Rows of a rendered table as plain text, header first.
-export const csvField = (value) => (/[",\n;]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value);
-export const toCsv = (rows) => rows.map((row) => row.map((cell) => csvField(String(cell))).join(',')).join('\r\n') + '\r\n';
-export const toTsv = (rows) => rows.map((row) => row.map((cell) => String(cell).replace(/[\t\n]+/g, ' ')).join('\t')).join('\n');
+// Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) while preserving plain negative numbers.
+const FORMULA_PREFIX = /^[ \t\r]*[=+\-@\t\r]/;
+const PLAIN_NUMBER = /^-?\d+(?:\.\d+)?$/;
+export const safeSpreadsheetCell = (value) => {
+    const str = String(value);
+    if (PLAIN_NUMBER.test(str.trim())) {
+        return str;
+    }
+    return FORMULA_PREFIX.test(str) ? "'" + str : str;
+};
+export const csvField = (value) => {
+    const safe = safeSpreadsheetCell(value);
+    return /[",\n\r;]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
+};
+export const toCsv = (rows) => rows.map((row) => row.map((cell) => csvField(cell)).join(',')).join('\r\n') + '\r\n';
+export const toTsv = (rows) => rows.map((row) => row.map((cell) => safeSpreadsheetCell(String(cell).replace(/[\t\r\n]+/g, ' '))).join('\t')).join('\n');
 
 // ---- Charts -------------------------------------------------------------------------------------
 

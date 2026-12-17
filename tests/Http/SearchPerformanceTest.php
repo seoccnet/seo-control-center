@@ -252,7 +252,7 @@ final class SearchPerformanceTest extends TestCase
         self::assertSame(['https://acme.test/old.xml', 'https://acme.test/sitemap.xml'], array_map(static fn($m): string => $m->url, $extras->sitemaps($project->id)), 'Sitemaps with problems first.');
         $types = array_column(array_filter($this->queries, static fn(array $q): bool => $q['dimensions'] === ['date']), 'type');
         sort($types);
-        self::assertSame(['discover', 'googleNews', 'image', 'news', 'video', 'web', 'web'], $types, 'Web totals, web preliminary totals and one request per surface.');
+        self::assertSame(['discover', 'googleNews', 'image', 'news', 'video', 'web', 'web', 'webMultimodal'], $types, 'Web totals, web preliminary totals and one request per surface.');
 
         $html = (string) $this->s->loggedIn($this->s->viewer)->get('/projects/' . $project->publicId . '/performance?range=7d')->getBody();
         self::assertSame([], AccessibilityTest::problems($html, true));

@@ -15,6 +15,7 @@ enum SearchType: string
     case News = 'news';
     case Image = 'image';
     case Video = 'video';
+    case WebMultimodal = 'webMultimodal';
 
     public function label(): string
     {
@@ -24,6 +25,7 @@ enum SearchType: string
             self::News => 'News tab',
             self::Image => 'Image search',
             self::Video => 'Video search',
+            self::WebMultimodal => 'Multimodal web',
         };
     }
 

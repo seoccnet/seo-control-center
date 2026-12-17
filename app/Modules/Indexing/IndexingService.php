@@ -219,8 +219,8 @@ final readonly class IndexingService
             $this->data->attempted($projectId, $binding, $url, $this->now(), 'Reconnect Google under Integrations.');
             return;
         }
-        // Conservative local budgets. Google may enforce lower shared-account quotas.
-        if (!$this->limiter->hit('inspection.minute:' . hash('sha256', $link->siteUrl), 20, 60)->allowed || !$this->limiter->hit('inspection.daily:' . $this->clock->now()->format('Y-m-d'), 1000, 86400)->allowed) {
+        // Conservative local budgets scoped per workspace so one tenant cannot exhaust another's quota.
+        if (!$this->limiter->hit('inspection.minute:ws:' . $workspaceId . ':' . hash('sha256', $link->siteUrl), 20, 60)->allowed || !$this->limiter->hit('inspection.daily:ws:' . $workspaceId . ':' . $this->clock->now()->format('Y-m-d'), 1000, 86400)->allowed) {
             $this->data->attempted($projectId, $binding, $url, $this->now(), 'Local inspection budget reached. Try later.');
             throw new IntegrationException('Local inspection budget reached.', true);
         }

@@ -31,6 +31,9 @@ assert.deepEqual(splitRow('| a | b \\| c |'), ['a', 'b | c']);
 assert.equal(plainCell('**[Pricing](/pricing)**'), 'Pricing');
 assert.equal(toCsv([['Query', 'Clicks'], ['a, "b"', '3']]), 'Query,Clicks\r\n"a, ""b""",3\r\n');
 assert.equal(toTsv([['a\tb', 'c\nd']]), 'a b\tc d');
+// Spreadsheet formula injection neutralization (preserving plain negative numbers).
+assert.equal(toCsv([['=CMD("calc")', '+1+1', '-5', '-1+1', '@SUM(1)', '  =HYPERLINK("https://evil.test")']]), `"'=CMD(""calc"")",'+1+1,-5,'-1+1,'@SUM(1),"'  =HYPERLINK(""https://evil.test"")"\r\n`);
+assert.equal(toTsv([['=1+1', '-12.5', '@A1']]), "'=1+1\t-12.5\t'@A1");
 assert.ok(!renderMarkdown('| not | a table |\nplain').includes('<table>'), 'A table needs a separator row');
 
 // Charts: validated JSON becomes SVG; anything else stays a code block.

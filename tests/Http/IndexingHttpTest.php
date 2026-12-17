@@ -195,9 +195,12 @@ final class IndexingHttpTest extends TestCase
         }
         self::assertNull($service->saved($s->acmeProject, 'https://shop.acme.test/page-0')?->result);
         $limiter = $s->container->make(RateLimiter::class);
+        $today = $s->container->make(Clock::class)->now()->format('Y-m-d');
         for ($i = 0; $i < 1000; ++$i) {
-            $limiter->hit('inspection.daily:' . $s->container->make(Clock::class)->now()->format('Y-m-d'), 1000, 86400);
+            $limiter->hit('inspection.daily:ws:' . $s->acme->id . ':' . $today, 1000, 86400);
         }
+        // Exhausting Acme's daily inspection budget must not exhaust another workspace's quota.
+        self::assertTrue($limiter->hit('inspection.daily:ws:' . ($s->acme->id + 999) . ':' . $today, 1000, 86400)->allowed);
         try {
             $service->run($s->acmeProject->id, $s->acme->id, $s->acmeProject->publicId, $binding, 'https://shop.acme.test/page-0', Uuid::v7());
             self::fail('Expected local budget limit.');

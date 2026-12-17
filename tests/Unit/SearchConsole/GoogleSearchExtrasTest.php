@@ -74,10 +74,12 @@ final class GoogleSearchExtrasTest extends TestCase
 
         $discover = $this->api->searchTypeDailyTotals($this->connection, 'sc-domain:acme.test', SearchType::Discover, DateRange::endingOn('2026-10-01', 7));
         $image = $this->api->searchTypeDailyTotals($this->connection, 'sc-domain:acme.test', SearchType::Image, DateRange::endingOn('2026-10-01', 7));
+        $multimodal = $this->api->searchTypeDailyTotals($this->connection, 'sc-domain:acme.test', SearchType::WebMultimodal, DateRange::endingOn('2026-10-01', 7));
 
-        self::assertSame(['discover', 'image'], $types);
+        self::assertSame(['discover', 'image', 'webMultimodal'], $types);
         self::assertSame(0.0, $discover[0]->metrics->position);
         self::assertSame(2.5, $image[0]->metrics->position);
+        self::assertSame(2.5, $multimodal[0]->metrics->position);
         self::assertSame(4, $discover[0]->metrics->clicks);
     }
 

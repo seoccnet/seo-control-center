@@ -284,8 +284,8 @@ final readonly class OAuthServer
         if ($grant === null || $grant['clientId'] !== $app->id) {
             throw new OAuthError('invalid_grant', 'The code is unknown, expired or already used.');
         }
-        if ($redirectUri !== '' && $redirectUri !== $grant['redirectUri']) {
-            throw new OAuthError('invalid_grant', 'redirect_uri does not match the sign-in request.');
+        if ($redirectUri === '' || $redirectUri !== $grant['redirectUri']) {
+            throw new OAuthError('invalid_grant', 'redirect_uri is required and must match the sign-in request.');
         }
         if (preg_match('/^[A-Za-z0-9._~-]{43,128}$/D', $verifier) !== 1 || !hash_equals($grant['codeChallenge'], self::challenge($verifier))) {
             throw new OAuthError('invalid_grant', 'code_verifier does not match the code_challenge.');

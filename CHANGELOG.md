@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.4.0] — 2026-12-17 — Google `webMultimodal` search surface & security hardening
+
+- **Google Search Console `webMultimodal` surface support.** Added `SearchType::WebMultimodal` (`webMultimodal`, labeled *Multimodal web*) across Search Console daily surface imports, Performance surface breakdowns, and `SurfaceDeclineRule` opportunity detection (no database migration required).
+- **Multi-tenant & OAuth 2.1 security hardening.** Scoped Google URL Inspection daily/minute rate-limit buckets per workspace (`IndexingService`), required exact `redirect_uri` matching on OAuth 2.1 token exchange (`OAuthServer`), updated `oauth/authorize.php` to warn when `:write` scopes are requested, added spreadsheet formula-injection neutralization to `assistant-format.js` CSV/TSV exports, and wrapped/sanitized workspace/project identifiers and language codes in AI assistant system prompts (`AssistantService`, `AssistantAnalysisExplainer`).
+
 ## [2.3.1] — 2026-12-03 — Eliminate empty grid space in Overview sections
 
 - **Row-paired Overview grids (`Why it changed` & `Growth & risks`).** Replaced rigid two-stack wrappers in `projects/show.php` with direct 2-column stretched card grids where any odd trailing card automatically spans full width (`grid-column: 1 / -1`), eliminating vertical empty voids regardless of which cards have data.

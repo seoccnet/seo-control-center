@@ -62,6 +62,7 @@ final class SurfaceDeclineRule implements OpportunityRule
             SearchType::News => 'Check that recent articles are indexed quickly, carry clear dates and bylines, and are listed in a news sitemap; compare publishing frequency with the previous period.',
             SearchType::Image => 'Check that important images are still crawlable and indexed: unchanged URLs, descriptive file names and alt text, image sitemaps, and no robots.txt or CDN rules blocking them.',
             SearchType::Video => 'Check that video pages are still indexed and that each video has a crawlable thumbnail, structured data and, ideally, a video sitemap.',
+            SearchType::WebMultimodal => 'Multimodal web searches combine text with images or visual inputs (such as Google Lens). Check that key pages pair original, crawlable images (descriptive alt text and structured data) with clear answers matching visual search intent.',
         };
     }
 }

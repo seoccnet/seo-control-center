@@ -172,7 +172,7 @@ if ($link !== null && $canImport) {
                 <?php endforeach; ?>
             </tbody>
         </table></div></div>
-        <p class="muted small">Discover and Google News have no search position. The News tab is the "News" filter in Google Search; Google News is news.google.com and the Google News app.</p>
+        <p class="muted small">Discover and Google News have no search position. The News tab is the "News" filter in Google Search; Google News is news.google.com and the Google News app; Multimodal web covers searches combining text with images or visual inputs.</p>
     </section>
     <?php endif; ?>
 
